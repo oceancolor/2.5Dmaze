@@ -1,13 +1,9 @@
-"""场外大景（2026-11-09 美术批次）：按用户参考图重做的建筑、人物 / 车辆点缀、巨像遗迹。
+"""森林收回的旧机工文明：旧石基上的石木聚落与青铜巨像遗迹。
 
-参考：
-  建筑尺度与风格 1  东方古镇：粗石砌的高望楼 + 上层木构外廊 + 深灰筒瓦四坡顶；白墙灰瓦的民居、集市摊位、红枫
-  建筑尺度与风格 2  童话村落：石砌底层 + 木骨架灰泥上层、陡坡彩色屋顶（橙红 / 蓝 / 紫）、紫尖顶城堡
-  雕塑尺度 1        半埋在林间空地里的巨大头像（这里换成原创的「守林巨像」机器人头 + 一只巨手，参考天空之城的机器人气质，不照抄）
-
-尺度（屏幕像素，z 为世界高度，上屏 ×0.866）：点缀人物身高 ≈ 21（游戏角色 ≈ 50，场外世界是「远处的小镇」）；
-按参考图的比例，民居 ≈ 4–5 个人高、望楼 ≈ 10 个人高、城堡主塔 ≈ 12 个人高、巨像头 ≈ 10 个人高。
-朝向沿用管线约定：镜头在 +x、-y 一侧，-y 面迎光、+x 面背光；锚点 = 落地中心。
+同一种砂灰石、深木梁、氧化青铜被反复修缮使用；居民在此居住、修理与储粮。
+TOWERE 是远大于民居的平顶蓄水石堡；CASTLE 是同系的小堡门院。
+模型保持原生尺寸，运行时负责统一缩放；镜头在 +x、-y，锚点 = 落地中心。
+守林巨像和车辆保留原有几何轮廓，仅统一材质。
 """
 import math
 
@@ -37,21 +33,17 @@ def _mats(key, pal):
     env = pal['env']
     t = env['town']
     return {
-        'plaster': C.stone(f'{key}_plaster', t['plaster_e'], speck_amount=0.025, rough=0.85, bump=0.04),
-        'plaster_w': C.stone(f'{key}_plaster_w', t['plaster_w'], speck_amount=0.02, rough=0.85, bump=0.03),
-        'rubble': C.stone(f'{key}_rubble', t['stone_e'][0], speck_amount=0.07, rough=0.75, bump=0.16),
-        'stone': C.stone(f'{key}_stone', t['stone_e'][1], speck_amount=0.05, rough=0.7, bump=0.1),
-        'castle': C.stone(f'{key}_castle', t['castle'][0], speck_amount=0.05, rough=0.72, bump=0.1),
-        'castle2': C.stone(f'{key}_castle2', t['castle'][1], speck_amount=0.05, rough=0.72, bump=0.1),
-        'wood': C.principled(f'{key}_wood', t['wood_e'], rough=0.75, spec=0.25),
-        'wood2': C.principled(f'{key}_wood2', t['wood_e2'], rough=0.7, spec=0.3),
-        'timber': C.principled(f'{key}_timber', t['timber_w'], rough=0.7, spec=0.3),
-        'tile': C.principled(f'{key}_tile', t['tile_e'], rough=0.6, spec=0.35),
-        'tiledk': C.principled(f'{key}_tiledk', C.mix_hex(t['tile_e'], '#101418', 0.4), rough=0.65, spec=0.3),
-        'tilehi': C.principled(f'{key}_tilehi', t['tile_e_hi'], rough=0.55, spec=0.4),
-        'glow': C.principled(f'{key}_glow', env['window'], rough=0.4, emit=1.3, emit_color=env['window']),
-        'dark': C.principled(f'{key}_dark', '#231C17', rough=0.9, spec=0.15),
-        'glass': C.principled(f'{key}_glass', '#3A4E5C', rough=0.15, spec=0.7, coat=0.4),
+        'plaster': C.stone(f'{key}_plaster', t['plaster_e'], speck_amount=0.012, rough=0.82, bump=0.018),
+        'plaster_w': C.stone(f'{key}_plaster_w', t['plaster_w'], speck_amount=0.012, rough=0.82, bump=0.018),
+        'stone': C.stone(f'{key}_stone', t['stone_e'][1], speck_amount=0.02, rough=0.82, bump=0.025),
+        'castle': C.stone(f'{key}_castle', t['castle'][0], speck_amount=0.018, rough=0.82, bump=0.025),
+        'castle2': C.stone(f'{key}_castle2', t['castle'][1], speck_amount=0.018, rough=0.82, bump=0.025),
+        'wood': C.principled(f'{key}_wood', t['wood_e'], rough=0.78, spec=0.25),
+        'wood2': C.principled(f'{key}_wood2', t['wood_e2'], rough=0.78, spec=0.25),
+        'trim': _patina(f'{key}_trim', t['trim'], t['patina'][1], t['rust'], scale=3.0),
+        'sage': C.principled(f'{key}_sage', t['sage'], rough=0.8, spec=0.2),
+        'dark': C.principled(f'{key}_dark', '#344740', rough=0.86, spec=0.15),
+        'glass': C.principled(f'{key}_glass', t['glass'], rough=0.48, spec=0.3, coat=0.08),
         'leaf': C.felt(f'{key}_leaf', *env['canopy']['bush'], 14 * U, z_low=0.0, sheen=0.6, sheen_tint=env['sheen'], bump=0.14),
         'moss': C.felt(f'{key}_moss', *env['town']['moss'], 200 * U, z_low=0.0, sheen=0.5, sheen_tint=env['sheen'], bump=0.12),
         'skin': C.principled(f'{key}_skin', t['skin'], rough=0.6, spec=0.3),
@@ -62,13 +54,13 @@ def _mats(key, pal):
     }
 
 
-def _color(key, hexc, rough=0.55):
-    return C.vinyl(f'{key}', hexc, rough=rough)
+def _color(key, hexc, rough=0.76):
+    return C.principled(f'{key}', hexc, rough=rough, spec=0.25)
 
 
 def _patina(name, c_a, c_b, rust, scale=5.0):
     """铜绿：两档青绿 + 锈斑（物体坐标噪声），带一点金属感与凹凸。"""
-    m = C.principled(name, c_a, rough=0.5, spec=0.5, metallic=0.2)
+    m = C.principled(name, c_a, rough=0.74, spec=0.3, metallic=0.08)
     nt = m.node_tree
     b = nt.nodes['Principled BSDF']
     tc = nt.nodes.new('ShaderNodeTexCoord')
@@ -95,432 +87,334 @@ def _onto(name, p, n, radii, mat, parent, seg=18, rings=9):
     return ell(name, radii, tuple(p), mat, parent, quat=Matrix((u, v, n)).transposed().to_quaternion(), seg=seg, rings=rings)
 
 
-def _rwin(key, c, u, n, w, h, m, parent, glow=True, bars=True, shutters=None):
-    """方窗：窗框 + 玻璃（暖光或深色）+ 十字窗棂；shutters = 百叶窗材质（两侧各一扇）。"""
-    _panel(f'{key}_f', c + n * 0.3, u, n, w + 2.2, h + 2.2, 1.2, m['wood2'], parent, bevel=0.3)
-    _panel(f'{key}_g', c + n * 0.9, u, n, w, h, 0.6, m['glow'] if glow else m['dark'], parent, bevel=0)
-    if bars:
-        _panel(f'{key}_v', c + n * 1.3, u, n, 0.9, h, 0.5, m['wood2'], parent, bevel=0)
-        _panel(f'{key}_h', c + n * 1.3, u, n, w, 0.9, 0.5, m['wood2'], parent, bevel=0)
-    if shutters is not None:
-        for s in (-1, 1):
-            _panel(f'{key}_s{s}', c + u * (s * (w / 2 + 2.6)) + n * 0.6, u, n, 3.4, h + 1.5, 0.8, shutters, parent, bevel=0.3)
+# ---------- 旧石基、平顶住屋与蓄水堡 ----------
+
+def _window(key, c, u, n, w, h, m, parent):
+    """石过梁、深木窗框与灰绿旧玻璃，窗洞比饰边更重要。"""
+    _panel(f'{key}_frame', c + n * 0.8, u, n, w + 3, h + 3, 2.4, m['wood'], parent, bevel=0.5)
+    _panel(f'{key}_glass', c + n * 2.1, u, n, w, h, 0.8, m['glass'], parent, bevel=0.25)
+    _panel(f'{key}_mullion', c + n * 2.7, u, n, 1.5, h, 0.8, m['wood'], parent, bevel=0.2)
+    _panel(f'{key}_lintel', c + n * 1.2 + Z_AX * (h / 2 + 2.5), u, n, w + 6, 3.5, 4, m['castle2'], parent, bevel=0.6)
+    _panel(f'{key}_sill', c + n * 1.5 - Z_AX * (h / 2 + 1.5), u, n, w + 5, 2.2, 4, m['stone'], parent, bevel=0.6)
 
 
-def _lattice(key, c, u, n, w, h, m, parent):
-    """东方格窗：深框 + 浅色窗纸（微亮）+ 竖棂。"""
-    _panel(f'{key}_f', c + n * 0.3, u, n, w + 2.0, h + 2.0, 1.1, m['wood'], parent, bevel=0.2)
-    _panel(f'{key}_p', c + n * 0.85, u, n, w, h, 0.5, m['glow'], parent, bevel=0)
-    k = max(2, int(w / 2.6))
-    for i in range(1, k):
-        _panel(f'{key}_b{i}', c + u * (-w / 2 + w * i / k) + n * 1.2, u, n, 0.7, h, 0.4, m['wood'], parent, bevel=0)
+def _door(key, x, y, z, w, h, m, parent):
+    c = Vector((x, y, z + h / 2))
+    _panel(f'{key}_frame', c, X_AX, FRONT_N, w + 5, h + 3, 3, m['castle2'], parent, bevel=0.8)
+    _panel(f'{key}_leaf', c + FRONT_N * 1.7, X_AX, FRONT_N, w, h, 1.2, m['wood'], parent, bevel=0.4)
+    for i in (-1, 1):
+        _panel(f'{key}_strap{i}', c + FRONT_N * 2.5 + Z_AX * i * h * 0.3, X_AX, FRONT_N, w - 1, 1.5, 0.8, m['trim'], parent, bevel=0.2)
+    _panel(f'{key}_handle', c + Vector((w * 0.27, -2.8, -1)), X_AX, FRONT_N, 1.3, 3, 1.1, m['trim'], parent, bevel=0.4)
 
 
-def _rect_door(key, base, u, n, w, h, m, parent, mat=None):
-    """方门：门框 + 门板（两道横带）。base = 墙面上门底中点。"""
-    _panel(f'{key}_df', base + n * 0.4 + Vector((0, 0, h / 2 + 0.6)), u, n, w + 2.6, h + 1.3, 1.2, m['wood'], parent, bevel=0.3)
-    _panel(f'{key}_dd', base + n * 1.0 + Vector((0, 0, h / 2)), u, n, w, h, 0.8, mat or m['wood2'], parent, bevel=0.2)
-    for i, z in enumerate((h * 0.3, h * 0.66)):
-        _panel(f'{key}_db{i}', base + n * 1.5 + Vector((0, 0, z)), u, n, w - 1.0, 0.9, 0.4, m['dark'], parent, bevel=0)
+def _masonry(key, c, u, n, width, height, m, root):
+    """少量大块错缝石，局部保留灰浆面，避免贴满小砖噪点。"""
+    for row in range(max(1, int(height / 9))):
+        for col in range(max(1, int(width / 14))):
+            x = -width / 2 + 7 + col * 14 + (5 if row % 2 else 0)
+            if x + 6 > width / 2 or (row + col) % 3 == 1:
+                continue
+            p = Vector(c) + u * x + Z_AX * (4 + row * 9) + n * 0.6
+            _panel(f'{key}_{row}_{col}', p, u, n, 12, 7, 1.2, m['castle2'] if (row + col) % 3 else m['plaster_w'], root, bevel=0.6)
 
 
-def _gable_roof(key, hx, zw, wy, pitch, T, X, eave, slab_mat, rows_mat, parent, rows='tube', front_only=True, row_gap=4.2):
-    """沿 x 的双坡顶：两块厚底板 + 迎光坡（-y）上铺瓦。rows = 'tube'（东方筒瓦，沿坡向）或 'shingle'（西式鱼鳞 / 木瓦，沿屋脊方向一排排）。
-    返回 (屋顶底面在屋脊处的点 apex, 坡长 L, 坡角 th, 屋脊高 zu)。"""
-    th = math.radians(pitch)
-    tn = math.tan(th)
-    zu = zw + wy * tn
-    L = (wy + eave) / math.cos(th)
-    apex = Vector((0, 0, zu))
+def _coping(key, x, y, hx, hy, z, m, root):
+    """低女儿墙、厚石压顶、修补的屋面石板；不是彩色装饰边。"""
+    _blk(f'{key}_deck', (2 * hx + 3, 2 * hy + 3, 3.5), (x, y, z), m['stone'], root, bevel=0.7)
     for s in (-1, 1):
-        down = Vector((0, s * math.cos(th), -math.sin(th)))
-        nv = Vector((0, s * math.sin(th), math.cos(th)))
-        _blk(f'{key}_roof{s}', (2 * X, L + 2.0, T), tuple(apex + down * (L / 2 - 1.0) + nv * (T / 2)), slab_mat, parent, bevel=1.0,
-             euler=(math.degrees(-s * th), 0, 0))
-        if s > 0 and front_only:
-            continue
-        if rows == 'tube':
-            k = int(2 * X / row_gap)
-            for i in range(k + 1):
-                x = -X + 1.2 + (2 * X - 2.4) * i / k
-                a = apex + down * (L - 0.4) + X_AX * x + nv * (T + 0.9)
-                b = apex + down * 1.2 + X_AX * x + nv * (T + 0.9)
-                _log(f'{key}_tr{s}_{i}', a, b, 1.25, rows_mat, parent, seg=8, bev=0)
-        else:
-            t = L - 1.0
-            i = 0
-            while t > 2.5:
-                _blk(f'{key}_sh{s}_{i}', (2 * X - 0.6, 3.6, 1.1), tuple(apex + down * t + nv * (T + 0.55 + i * 0.12)), rows_mat, parent, bevel=0.45,
-                     euler=(math.degrees(-s * th), 0, 0))
-                t -= 3.2
-                i += 1
-    return apex, L, th, zu
+        _blk(f'{key}_parapetx{s}', (3.5, 2 * hy - 3.5, 5), (x + s * hx, y, z + 3), m['plaster_w'], root, bevel=0.5)
+        _blk(f'{key}_parapety{s}', (2 * hx + 3, 3.5, 5), (x, y + s * hy, z + 3), m['plaster_w'], root, bevel=0.5)
+        _blk(f'{key}_capx{s}', (5, 2 * hy - 5, 2), (x + s * hx, y, z + 6), m['castle2'], root, bevel=0.6)
+        _blk(f'{key}_capy{s}', (2 * hx + 5, 5, 2), (x, y + s * hy, z + 6), m['castle2'], root, bevel=0.6)
+    for i, (dx, dy) in enumerate(((-0.5, -0.45), (0.22, 0.32), (0.44, -0.35))):
+        _blk(f'{key}_repair{i}', (hx * 0.6, hy * 0.56, 0.7), (x + dx * hx, y + dy * hy, z + 2.2), m['plaster_w'], root, bevel=0.2)
 
 
-def _moss_on_slope(key, apex, L, th, X, T, m, parent, rnd, n=3, s=-1):
-    down = Vector((0, s * math.cos(th), -math.sin(th)))
-    nv = Vector((0, s * math.sin(th), math.cos(th)))
-    for i in range(n):
-        p = apex + down * (L * rnd.uniform(0.25, 0.85)) + X_AX * rnd.uniform(-X * 0.8, X * 0.8) + nv * (T + 1.6)
-        _onto(f'{key}_moss{i}', p, nv, (rnd.uniform(4, 7), rnd.uniform(3, 5), 1.6), m['moss'], parent)
+def _vine(key, x, y, z, m, root):
+    for i in range(4):
+        _onto(f'{key}_{i}', Vector((x + math.sin(i * 1.9) * 2, y, z - i * 4)), FRONT_N,
+              (3.8 - i * 0.45, 3.5, 1.0), m['moss'], root, seg=12, rings=6)
 
 
-# ---------- 东方古镇（参考图 1） ----------
+def _trough(key, x, y, z, w, d, h, m, root):
+    """水面低于厚石壁的真实敞口槽，不把蓝色面板贴在实心盒顶。"""
+    _blk(f'{key}_bottom', (w, d, 2), (x, y, z + 1), m['stone'], root, bevel=0.6)
+    for s in (-1, 1):
+        _blk(f'{key}_sidex{s}', (2.5, d - 5, h - 2), (x + s * (w / 2 - 1.25), y, z + (h + 2) / 2), m['stone'], root, bevel=0.5)
+        _blk(f'{key}_sidey{s}', (w, 2.5, h - 2), (x, y + s * (d / 2 - 1.25), z + (h + 2) / 2), m['stone'], root, bevel=0.5)
+    _blk(f'{key}_water', (w - 5, d - 5, 0.5), (x, y, z + h - 2), m['water'], root, bevel=0.2)
 
-def _tower_e(spec, pal, root, rnd):
-    """望楼：粗石砌方塔身（略收分）+ 腰部挑出的木阳台（小坡顶）+ 顶层木构外廊 + 深灰筒瓦四坡顶（檐角起翘）+ 苔藓。"""
+
+def _raincatcher(key, hx, hy, z, m, root):
+    """青铜落水管通向旧石储水槽，屋顶设施属于同一修缮文化。"""
+    _log(f'{key}_gutter', (hx + 2, -hy, z), (hx + 2, hy - 3, z), 1.5, m['trim'], root, seg=10)
+    _log(f'{key}_downpipe', (hx + 3, hy - 4, z), (hx + 3, hy - 4, 10), 1.3, m['trim'], root, seg=10)
+    _trough(f'{key}_cistern', hx + 4, hy - 4, 2.5, 13, 13, 9, m, root)
+
+
+def _battlements(key, x, y, hx, hy, z, m, parent):
+    """厚石檐口与方形垛口，檐下暗缝使塔墙读成真实厚度。"""
+    _coping(key, x, y, hx, hy, z, m, parent)
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            _blk(f'{key}_merlon{sx}{sy}', (7, 7, 6), (x + sx * (hx - 2), y + sy * (hy - 2), z + 8), m['castle'], parent, bevel=0.8)
+
+
+def _courtyard(spec, pal, root, rnd):
+    """贯通拱门、厚墙方塔与旧石铺地；巨堡有高主堡，小堡只是门院。"""
     key = f'env_{spec["key"]}'
     m = _mats(key, pal)
-    A, H = spec['hx'], spec['h']
-    _blk(f'{key}_plinth', (2 * A + 10, 2 * A + 10, 5), (0, 0, 2.5), m['stone'], root, bevel=1.2)
-    C.rbox(f'{key}_body', A * U, A * U, 4.5 * U, H * U, 2.0 * U, 0.0, m['rubble'], root, n=8, nz=6, k=3)
-    # 门洞 + 小拱窗
-    base = Vector((A * 0.15, -A, 5))
-    _panel(f'{key}_door', base + FRONT_N * 0.6 + Vector((0, 0, 8)), X_AX, FRONT_N, 10, 16, 1.0, m['dark'], root, bevel=0)
-    _log(f'{key}_doora', base + FRONT_N * 0.1 + Vector((0, 0, 16)), base + FRONT_N * 1.1 + Vector((0, 0, 16)), 5.0, m['dark'], root, seg=24, bev=0)
-    for i, (x, z) in enumerate(((-A * 0.45, H * 0.36), (A * 0.4, H * 0.62), (-A * 0.4, H * 0.8))):
-        c = Vector((x, -A, z))
-        _panel(f'{key}_wf{i}', c + FRONT_N * 0.5, X_AX, FRONT_N, 4.0, 7.0, 1.0, m['dark'], root, bevel=0)
-        _log(f'{key}_wfa{i}', c + FRONT_N * 0.1 + Vector((0, 0, 3.5)), c + FRONT_N * 1.0 + Vector((0, 0, 3.5)), 2.0, m['dark'], root, seg=16, bev=0)
-    for i, (y, z) in enumerate(((-A * 0.3, H * 0.5), (A * 0.35, H * 0.72), (0.0, H * 0.25))):
-        c = Vector((A, y, z))
-        _panel(f'{key}_ws{i}', c + SIDE_N * 0.5, Y_AX, SIDE_N, 4.0, 7.0, 1.0, m['dark'], root, bevel=0)
-        _log(f'{key}_wsa{i}', c + SIDE_N * 0.1 + Vector((0, 0, 3.5)), c + SIDE_N * 1.0 + Vector((0, 0, 3.5)), 2.0, m['dark'], root, seg=16, bev=0)
-    # 腰部木阳台（右前面）
-    zb = H * 0.42
-    _blk(f'{key}_bp', (12, 2 * A * 0.7, 2.2), (A + 6, 0, zb), m['wood'], root, bevel=0.5)
-    _blk(f'{key}_broom', (8, 2 * A * 0.6, 13), (A + 4, 0, zb + 7.5), m['wood2'], root, bevel=0.6)
-    _lattice(f'{key}_bwin', Vector((A + 8.1, 0, zb + 8)), Y_AX, SIDE_N, 2 * A * 0.4, 6, m, root)
-    for j in range(5):
-        y = -A * 0.62 + j * A * 0.31
-        _blk(f'{key}_brp{j}', (1.4, 1.4, 6), (A + 11.5, y, zb + 4), m['wood'], root, bevel=0.3)
-    _blk(f'{key}_brr', (1.6, 2 * A * 0.66, 1.4), (A + 11.5, 0, zb + 7.2), m['wood'], root, bevel=0.3)
-    _blk(f'{key}_broof', (16, 2 * A * 0.8, 2.2), (A + 7, 0, zb + 16.5), m['tiledk'], root, bevel=0.6, euler=(0, -20, 0))
-    for j in range(7):
-        y = -A * 0.72 + j * A * 0.24
-        _log(f'{key}_brt{j}', (A + 14.5, y, zb + 14.2), (A + 1.5, y, zb + 19.0), 1.0, m['tile'], root, seg=8, bev=0)
-    # 顶层木构：外廊平台 + 一圈栏杆 + 收进去的木屋（竖棂窗带）
-    zt = H
-    B = A + 6
-    _blk(f'{key}_gal', (2 * B + 4, 2 * B + 4, 2.4), (0, 0, zt + 1.2), m['wood'], root, bevel=0.6)
+    hx, hy, wall, tower = (spec[k] for k in ('hx', 'hy', 'wall', 'tower'))
+    a = spec['turret']
+    z0, gate_r, spring = 4, spec['gate'], spec['spring']
+    _blk(f'{key}_plinth', (2 * hx + 2 * a + 8, 2 * hy + 2 * a + 8, 5), (0, 0, 2.5), m['castle2'], root, bevel=3)
+    _blk(f'{key}_court', (2 * hx - 10, 2 * hy - 10, 1.5), (0, 0, 5.6), m['plaster_w'], root, bevel=2)
+    # 正面墙沿拱弧拉伸：不是贴上去的黑色圆片，能看到门洞内的地面。
+    prof = [(-hx, wall), (hx, wall), (hx, 0), (gate_r, 0)]
+    prof += [(gate_r * math.cos(i * math.pi / 12), spring + gate_r * math.sin(i * math.pi / 12)) for i in range(13)]
+    prof += [(-gate_r, 0), (-hx, 0)]
+    gate = _extrude(f'{key}_gatewall', prof, -4, 4, m['castle'], root, loc=(0, -hy, z0))
+    gate.rotation_euler.z = math.pi / 2
+    for s in (-1, 1):
+        _blk(f'{key}_side{s}', (8, 2 * hy, wall), (s * hx, 0, z0 + wall / 2), m['castle'], root, bevel=1.6)
+    _blk(f'{key}_back', (2 * hx, 8, wall), (0, hy, z0 + wall / 2), m['castle'], root, bevel=1.6)
+    # 低矮拱门压边，用少量大块石，不刻密集砖纹。
     for i in range(9):
-        t = -B + i * (2 * B) / 8
-        _blk(f'{key}_gpf{i}', (1.5, 1.5, 7), (t, -B - 1.2, zt + 5.6), m['wood'], root, bevel=0.3)
-        _blk(f'{key}_gps{i}', (1.5, 1.5, 7), (B + 1.2, t, zt + 5.6), m['wood'], root, bevel=0.3)
-    _blk(f'{key}_grf', (2 * B + 3, 1.6, 1.5), (0, -B - 1.2, zt + 9.0), m['wood'], root, bevel=0.3)
-    _blk(f'{key}_grs', (1.6, 2 * B + 3, 1.5), (B + 1.2, 0, zt + 9.0), m['wood'], root, bevel=0.3)
-    up = spec['upper']
-    C.rbox(f'{key}_room', (A + 2) * U, (A + 2) * U, (zt + 2) * U, (zt + up) * U, 1.2 * U, 0.0, m['wood2'], root, n=6, nz=3, k=2)
-    _lattice(f'{key}_rwf', Vector((0, -A - 2, zt + up * 0.55)), X_AX, FRONT_N, 2 * A * 0.7, up * 0.45, m, root)
-    _lattice(f'{key}_rws', Vector((A + 2, 0, zt + up * 0.55)), Y_AX, SIDE_N, 2 * A * 0.7, up * 0.45, m, root)
-    # 四坡顶（方形旋转体 → 转 45° 让四条边沿坐标轴）：檐口外挑大、起翘
-    ze = zt + up - 1.5
-    E = A + 16  # 檐口半边长
-    cap = spec['cap']
-    prof = [(1.0, 0.0), (0.82, 0.16), (0.62, 0.4), (0.38, 0.68), (0.0, 1.0)]
-    outer = [(E * math.sqrt(2) * r, ze + cap * z) for r, z in prof]
-    roof = _lathe(f'{key}_roof', [(0.0, ze - 1.0), (E * math.sqrt(2) - 2.0, ze - 2.4)] + outer, m['tiledk'], root, seg=4)
-    roof.rotation_euler = (0, 0, math.radians(45))
-    # 迎光两坡的筒瓦：沿截面折线铺管
-    for face, (na, ua) in enumerate(((FRONT_N, X_AX), (SIDE_N, Y_AX))):
-        k = 14
-        for i in range(1, k):
-            f = -1 + 2 * i / k
-            pts = []
-            for r, z in prof[:-1]:
-                h = E * r
-                pts.append(V(*(na * (h + 0.9) + ua * (f * h) + Vector((0, 0, ze + cap * z + 0.9)))))
-            pts.append(V(0, 0, ze + cap * 0.97))
-            C.tube(f'{key}_tr{face}_{i}', pts, 1.15 * U, m['tile'], root)
-    # 四条垂脊 + 檐角起翘 + 宝顶
-    for i, a in enumerate((45, 135, 225, 315)):
-        d = Vector((math.cos(math.radians(a)), math.sin(math.radians(a)), 0))
-        pts = [V(*(d * (E * math.sqrt(2) * r + 0.6) + Vector((0, 0, ze + cap * z + 1.6)))) for r, z in prof]
-        C.tube(f'{key}_hip{i}', pts, 1.9 * U, m['tilehi'], root)
-        tip = d * (E * math.sqrt(2) + 2.0) + Vector((0, 0, ze + 3.2))
-        ell(f'{key}_horn{i}', (3.0, 1.6, 1.6), tuple(tip), m['tilehi'], root, euler=(0, -35, a), seg=14, rings=7)
-    _log(f'{key}_fin', (0, 0, ze + cap - 1), (0, 0, ze + cap + 7), 1.6, m['tilehi'], root, seg=12, bev=0.4)
-    ell(f'{key}_finb', (2.6, 2.6, 2.6), (0, 0, ze + cap + 7.5), m['tilehi'], root, seg=16, rings=8)
-    for i in range(4):
-        a = math.radians(rnd.uniform(-80, 20))
-        r = E * rnd.uniform(0.35, 0.8)
-        p = Vector((math.cos(a) * r, math.sin(a) * r, 0))
-        p.z = ze + cap * (1 - r / E) * 0.9 + 2.5
-        _onto(f'{key}_moss{i}', p, Vector((p.x, p.y, E)).normalized(), (rnd.uniform(5, 8), rnd.uniform(4, 6), 2.0), m['moss'], root)
-    # 塔脚：几团灌木 + 两个木桶
-    for i, (x, y, r) in enumerate(((-A - 6, -A + 4, 5.5), (A + 4, -A - 8, 4.2), (-A + 2, -A - 9, 3.8))):
-        M._shrub(f'{key}_s{i}', x, y, r, {'leaf': m['leaf'], 'flower': m['flower']}, root, rnd, flowers=1 if i == 0 else 0)
-    for i, (x, y) in enumerate(((A * 0.75, -A - 6), (A * 0.75 + 5, -A - 4))):
-        _log(f'{key}_barrel{i}', (x, y, 0), (x, y, 7), 2.8, m['wood2'], root, seg=16, bev=0.6)
+        th = (i + 0.5) * math.pi / 9
+        r = gate_r + 2
+        _blk(f'{key}_arch{i}', (4.2, 3.4, r * math.pi / 9 + 0.5),
+             (r * math.cos(th), -hy - 4.5, z0 + spring + r * math.sin(th)), m['castle2'], root, bevel=0.65,
+             euler=(0, -math.degrees(th), 0))
+    for s in (-1, 1):
+        _blk(f'{key}_jamb{s}', (4, 3.4, spring), (s * (gate_r + 2), -hy - 4.5, z0 + spring / 2), m['castle2'], root, bevel=0.8)
+    for s in (-1, 1):
+        _blk(f'{key}_rimf{s}', (2 * hx, 10, 3), (0, s * hy, z0 + wall), m['castle2'], root, bevel=1)
+        _blk(f'{key}_rims{s}', (10, 2 * hy, 3), (s * hx, 0, z0 + wall), m['castle2'], root, bevel=1)
+        for i in range(5):
+            x = -hx * 0.72 + i * hx * 0.36
+            _blk(f'{key}_merlon{s}_{i}', (8, 6, 4.5), (x, s * hy, z0 + wall + 3), m['castle'], root, bevel=1)
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            x, y = sx * hx, sy * hy
+            h = tower + (3 if sy > 0 else 0)
+            _blk(f'{key}_tower{sx}{sy}', (2 * a, 2 * a, h), (x, y, z0 + h / 2), m['castle'], root, bevel=2.4)
+            _battlements(f'{key}_top{sx}{sy}', x, y, a, a, z0 + h, m, root)
+            if sy < 0:
+                _window(f'{key}_wf{sx}', Vector((x, y - a, z0 + h * 0.52)), X_AX, FRONT_N, 6, 11, m, root)
+            if sx > 0:
+                _window(f'{key}_ws{sy}', Vector((x + a, y, z0 + h * 0.52)), Y_AX, SIDE_N, 6, 11, m, root)
+    # 墙基局部错缝石、风化墩与垂藤，而不是盆栽装点的空院。
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            _masonry(f'{key}_quoin{sx}{sy}', (sx * hx, sy * hy - a - 0.2, z0), X_AX, FRONT_N, a * 2 - 2, tower - 5, m, root)
+    _masonry(f'{key}_sideblocks', (hx + 4.2, 0, z0), Y_AX, SIDE_N, hy * 1.5, wall - 8, m, root)
+    for i in range(3):
+        _blk(f'{key}_step{i}', (gate_r * 2 + 7, 9, 1.8), (0, -hy - a - 1 + i * 7, 1.8 + i), m['stone'], root, bevel=0.7)
+    for i, x in enumerate((-hx * 0.65, hx * 0.58)):
+        _vine(f'{key}_vine{i}', x, -hy - 4.8, wall + z0, m, root)
+    _trough(f'{key}_oldtrough', -hx * 0.45, -hy * 0.1, 6, 24, 16, 8, m, root)
+    for i in range(3):
+        ell(f'{key}_courtmoss{i}', (8, 5, 1.2), (hx * 0.28 + i * 5, hy * 0.1 + i * 3, 7), m['moss'], root, seg=14, rings=6)
+    if spec.get('keep'):
+        kh = spec['keep']
+        kx, ky = 7, hy * 0.35
+        kw, kd = hx * 0.4, hy * 0.47
+        _blk(f'{key}_keep', (kw * 2, kd * 2, kh), (kx, ky, z0 + kh / 2), m['castle'], root, bevel=1.8)
+        _coping(f'{key}_keeptop', kx, ky, kw, kd, kh + z0, m, root)
+        _masonry(f'{key}_keepstone', (kx, ky - kd - 0.2, z0), X_AX, FRONT_N, kw * 2 - 4, kh - 5, m, root)
+        for x in (-kw * 0.48, kw * 0.48):
+            _window(f'{key}_keepwindow{x}', Vector((kx + x, ky - kd - 1, kh * 0.75)), X_AX, FRONT_N, 8, 20, m, root)
+        _window(f'{key}_keepside', Vector((kx + kw, ky, kh * 0.78)), Y_AX, SIDE_N, 9, 22, m, root)
+        # 蓄水堡顶的大石池及旧铜输水管，不做尖塔或屋顶机箱。
+        _trough(f'{key}_reservoir', kx, ky, kh + 5.5, kw * 1.3, kd * 1.2, 9, m, root)
+        _log(f'{key}_watermain', (kx + kw + 2, ky, kh + 4), (kx + kw + 2, ky, 18), 2.8, m['trim'], root, seg=12)
+        _vine(f'{key}_keepvine', kx + kw - 4, ky - kd - 1.7, kh + 6, m, root)
+        # 厚墙外侧的支墩，让大型堡垒在地面上有重量。
+        for y in (-hy * 0.43, hy * 0.43):
+            _blk(f'{key}_buttress{y}', (12, 12, wall * 0.72), (hx + 5, y, z0 + wall * 0.36), m['castle2'], root, bevel=1.0)
+    else:
+        # 小堡的后墙有木修缮廊，与巨堡的高主堡轮廓区别开。
+        _blk(f'{key}_gallery', (hx * 1.18, 15, 3), (0, hy - 5, wall - 2), m['wood'], root, bevel=0.6)
+        for x in (-hx * 0.46, hx * 0.46):
+            _blk(f'{key}_gallerypost{x}', (3, 3, wall - 9), (x, hy - 10, (wall - 9) / 2 + 6), m['wood'], root, bevel=0.4)
+
+
+def _tower_e(spec, pal, root, rnd):
+    _courtyard(spec, pal, root, rnd)
+
+
+def _studio(spec, pal, root, rnd):
+    """旧石基上继续生活的住屋、小铺、机工坊、温室和储粮屋。"""
+    key = f'env_{spec["key"]}'
+    m = _mats(key, pal)
+    hx, hy, h = spec['hx'], spec['hy'], spec['wall']
+    role = spec['role']
+    z0 = 7
+    _blk(f'{key}_foundation', (2 * hx + 8, 2 * hy + 10, 8), (0, -1, 4), m['stone'], root, bevel=1.4)
+    _masonry(f'{key}_baseblocks', (0, -hy - 6, 0), X_AX, FRONT_N, hx * 2 + 4, 8, m, root)
+    _blk(f'{key}_body', (2 * hx, 2 * hy, h), (0, 0, z0 + h / 2), m['plaster_w'] if role == 'warehouse' else m['plaster'], root, bevel=1.2)
+    # 厚石压頂与低女儿墙，古机铜材只用于真正的管件和五金。
+    _coping(f'{key}_roof', 0, 0, hx + 1, hy + 1, z0 + h, m, root)
+    _masonry(f'{key}_frontstone', (0, -hy - 0.1, z0), X_AX, FRONT_N, hx * 2 - 2, h - 3, m, root)
+    _masonry(f'{key}_sidestone', (hx + 0.1, 0, z0), Y_AX, SIDE_N, hy * 2 - 2, h - 3, m, root)
+    for s in (-1, 1):
+        _blk(f'{key}_cornerbeam{s}', (3.3, 3.3, h - 1), (s * (hx - 2), -hy - 1.3, z0 + h / 2), m['wood'], root, bevel=0.4)
+    _blk(f'{key}_lintelbeam', (hx * 2 - 3, 3.5, 3.5), (0, -hy - 1.4, z0 + h - 3), m['wood'], root, bevel=0.4)
+    _door(f'{key}_door', -hx * 0.5, -hy - 1.0, z0, 11, min(23, h - 6), m, root)
+    if role == 'warehouse':
+        _door(f'{key}_loading', hx * 0.3, -hy - 1.5, z0, 20, h * 0.7, m, root)
+        for i in range(2):
+            ell(f'{key}_sack{i}', (4.5, 3.6, 6), (hx - 5 + i * 7, -hy - 8, z0 + 4.5), m['straw'], root, seg=12, rings=7)
+            _log(f'{key}_sacktie{i}', (hx - 5 + i * 7, -hy - 8, z0 + 9), (hx - 5 + i * 7, -hy - 8, z0 + 11), 1.5, m['wood'], root, seg=8)
+        _window(f'{key}_highvent', Vector((hx + 1, 0, z0 + h * 0.76)), Y_AX, SIDE_N, hy * 0.75, 5, m, root)
+    else:
+        _window(f'{key}_front', Vector((hx * 0.36, -hy - 1, z0 + h * 0.56)), X_AX, FRONT_N, hx * 0.64, h * 0.34, m, root)
+        _window(f'{key}_side', Vector((hx + 1, 0, z0 + h * 0.55)), Y_AX, SIDE_N, hy * 0.85, h * 0.36, m, root)
+    # 檐廊只有石板与旧木梁，居住文化一致而非整栋配色换皮。
+    porch_h = min(h - 2, 26)
+    _blk(f'{key}_porchslab', (hx * 1.8, 13, 2.7), (0, -hy - 6, z0 + porch_h), m['stone'], root, bevel=0.6)
+    _blk(f'{key}_porchbeam', (hx * 1.8, 3, 3), (0, -hy - 11, z0 + porch_h - 2), m['wood'], root, bevel=0.4)
+    for s in (-1, 1):
+        _blk(f'{key}_post{s}', (3.3, 3.3, porch_h - 2), (s * hx * 0.78, -hy - 10, z0 + (porch_h - 2) / 2), m['wood'], root, bevel=0.5)
+    if role == 'greenhouse':
+        # 弧高仅八像素的桶形旧玻璃天棚，铜肋横跨屋面，不是现代机箱。
+        radius, arch_z = hx * 0.76, z0 + h + 5
+        profile = []
+        for i in range(13):
+            th = i * math.pi / 12
+            profile.append((radius * math.cos(th), arch_z + 9 * math.sin(th)))
+        roof = _extrude(f'{key}_curvedglass', profile, -hy * 0.73, hy * 0.73, m['glass'], root)
+        roof.rotation_euler.z = math.pi / 2
+        for j, y in enumerate((-hy * 0.73, 0, hy * 0.73)):
+            for i in range(12):
+                a0, a1 = i * math.pi / 12, (i + 1) * math.pi / 12
+                _log(f'{key}_copperrib{j}_{i}', (radius * math.cos(a0), y, arch_z + 9 * math.sin(a0) + 0.5),
+                     (radius * math.cos(a1), y, arch_z + 9 * math.sin(a1) + 0.5), 0.9, m['trim'], root, seg=8, bev=0)
+        _log(f'{key}_ridge', (0, -hy * 0.77, arch_z + 9.6), (0, hy * 0.77, arch_z + 9.6), 1, m['trim'], root, seg=8)
+    elif role == 'workshop':
+        # 一枚回收齿轮和一件待修的青铜轴承，避免堆成碎零件。
+        gx, gy, gz = hx * 0.35, -hy - 13, z0 + 10
+        _log(f'{key}_gear', (gx, gy + 1, gz), (gx, gy - 1, gz), 7.5, m['trim'], root, seg=16, bev=0.4)
+        _log(f'{key}_gearhub', (gx, gy - 1.1, gz), (gx, gy - 1.7, gz), 3.4, m['dark'], root, seg=12, bev=0)
+        for i in range(10):
+            th = i * math.tau / 10
+            _blk(f'{key}_tooth{i}', (3, 3.5, 3), (gx + 7.6 * math.cos(th), gy, gz + 7.6 * math.sin(th)), m['trim'], root, bevel=0.3, euler=(0, -math.degrees(th), 0))
+        _blk(f'{key}_bench', (19, 8, 2.5), (-5, -hy - 7, z0 + 10), m['wood2'], root, bevel=0.5)
+        _log(f'{key}_bearing', (-8, -hy - 7, z0 + 14), (-2, -hy - 7, z0 + 14), 3.3, m['trim'], root, seg=12)
+    elif role == 'dwelling':
+        # 真正可居住的第二层，不再用屋顶机组伪装上层。
+        ux, uy, uh = hx * 0.82, hy * 0.88, 25
+        uz = z0 + h + 2
+        _blk(f'{key}_upperfloor', (ux * 2, uy * 2, uh), (-2, 1, uz + uh / 2), m['plaster'], root, bevel=1.2)
+        _coping(f'{key}_upperroof', -2, 1, ux + 1, uy + 1, uz + uh, m, root)
+        _masonry(f'{key}_upperstone', (-2, 1 - uy - 0.1, uz), X_AX, FRONT_N, ux * 2 - 2, uh - 1, m, root)
+        for i, x in enumerate((-ux * 0.55 - 2, ux * 0.55 - 2)):
+            _window(f'{key}_upperwindow{i}', Vector((x, 1 - uy - 1, uz + uh * 0.56)), X_AX, FRONT_N, 10, 11, m, root)
+        _window(f'{key}_upperside', Vector((ux - 1, 1, uz + uh * 0.54)), Y_AX, SIDE_N, 12, 12, m, root)
+        _blk(f'{key}_upperbeam', (ux * 2 + 1, 3, 3), (-2, -uy - 0.4, uz + 1), m['wood'], root, bevel=0.4)
+        _vine(f'{key}_uppervine', -ux + 4, -uy - 1.5, uz + uh + 2, m, root)
+    elif role == 'shop':
+        _blk(f'{key}_counter', (hx * 0.8, 8, 9), (hx * 0.3, -hy - 6, z0 + 4.5), m['wood2'], root, bevel=0.6)
+        for i in range(2):
+            _blk(f'{key}_crate{i}', (8, 6, 4), (hx * 0.13 + i * 9, -hy - 6, z0 + 11), m['wood'], root, bevel=0.4)
+            for j in range(3):
+                ell(f'{key}_goods{i}_{j}', (1.8, 1.5, 1.6), (hx * 0.13 + i * 9 - 2 + j * 2, -hy - 6, z0 + 13), m['straw'], root, seg=10, rings=5)
+    _raincatcher(key, hx, hy, z0 + h + 3, m, root)
+    _vine(f'{key}_ivy', -hx + 4, -hy - 2, z0 + h + 3, m, root)
+    for i in range(2):
+        _onto(f'{key}_roofmoss{i}', Vector((hx * (0.4 - i), hy * 0.7, z0 + h + 2.3)), Z_AX, (7, 3.5, 0.8), m['moss'], root, seg=12, rings=6)
 
 
 def _house_e(spec, pal, root, rnd):
-    """白墙灰瓦民居：石台基 + 白灰墙（深色木柱 / 腰梁）+ 灰筒瓦双坡顶（正脊两端起翘）；
-    shop = 门前挑出布篷 + 货箱；storeys = 2 时二层挑木外廊。"""
-    key = f'env_{spec["key"]}'
-    m = _mats(key, pal)
-    t = pal['env']['town']
-    hx, hy, wall = spec['hx'], spec['hy'], spec['wall']
-    z0 = 4.0
-    zw = z0 + wall
-    C.slab(f'{key}_base', (hx + 2.5) * U, (hy + 2.5) * U, 0.0, z0 * U, 3.0 * U, 1.2 * U, m['stone'], root)
-    C.rbox(f'{key}_wall', hx * U, hy * U, (z0 - 0.5) * U, zw * U, 2.0 * U, 0.0, m['plaster'], root, n=8, nz=3, k=3)
-    for sx in (-1, 1):
-        for sy in (-1, 1):
-            _blk(f'{key}_post{sx}{sy}', (3.0, 3.0, zw - z0), (sx * (hx - 1.0), sy * (hy - 1.0), (z0 + zw) / 2), m['wood'], root, bevel=0.6)
-    _blk(f'{key}_bf', (2 * hx + 0.6, 2.2, 2.4), (0, -hy - 0.1, zw - 1.2), m['wood'], root, bevel=0.5)
-    _blk(f'{key}_bs', (2.2, 2 * hy + 0.6, 2.4), (hx + 0.1, 0, zw - 1.2), m['wood'], root, bevel=0.5)
-    storeys = spec.get('storeys', 1)
-    zf = z0 + wall * 0.5
-    if storeys > 1:
-        _blk(f'{key}_mf', (2 * hx + 0.6, 2.0, 2.0), (0, -hy - 0.1, zf), m['wood'], root, bevel=0.4)
-        _blk(f'{key}_ms', (2.0, 2 * hy + 0.6, 2.0), (hx + 0.1, 0, zf), m['wood'], root, bevel=0.4)
-    # 门窗
-    dx = -hx * 0.35
-    _rect_door(f'{key}_door', Vector((dx, -hy, z0)), X_AX, FRONT_N, 9.0, 13.0, m, root)
-    rows = [z0 + 8.0] if storeys == 1 else [z0 + 8.0, zf + 8.0]
-    for j, z in enumerate(rows):
-        for i, x in enumerate((hx * 0.25, hx * 0.68) if j == 0 else (-hx * 0.5, hx * 0.1, hx * 0.6)):
-            _lattice(f'{key}_wf{j}{i}', Vector((x, -hy, z)), X_AX, FRONT_N, 8.0, 6.0, m, root)
-        _lattice(f'{key}_ws{j}', Vector((hx, hy * 0.1, z)), Y_AX, SIDE_N, 8.0, 6.0, m, root)
-    if storeys > 1:  # 二层木外廊
-        _blk(f'{key}_gal', (2 * hx * 0.7, 7, 1.8), (hx * 0.1, -hy - 3.4, zf + 1.0), m['wood'], root, bevel=0.4)
-        for i in range(7):
-            x = hx * 0.1 - hx * 0.66 + i * hx * 0.22
-            _blk(f'{key}_gp{i}', (1.2, 1.2, 5.5), (x, -hy - 6.4, zf + 4.4), m['wood'], root, bevel=0.2)
-        _blk(f'{key}_gr', (2 * hx * 0.7, 1.4, 1.3), (hx * 0.1, -hy - 6.4, zf + 7.0), m['wood'], root, bevel=0.2)
-    # 屋顶
-    wy = hy + 0.5
-    X = hx + 5
-    apex, L, th, zu = _gable_roof(key, hx, zw, wy, spec.get('pitch', 32), 2.6, X, 6.5, m['tiledk'], m['tile'], root, rows='tube')
-    _extrude(f'{key}_gable', [(-wy, zw - 1.0), (wy, zw - 1.0), (0, zu - 0.5)], -(hx - 0.5), hx - 0.5, m['plaster'], root)
-    _blk(f'{key}_gbeam', (2.2, 2 * wy, 2.0), (hx - 0.2, 0, zw + 1.0), m['wood'], root, bevel=0.4)
-    zr = zu + 2.6 + 1.2
-    _log(f'{key}_ridge', (-X - 1, 0, zr), (X + 1, 0, zr), 2.4, m['tilehi'], root, seg=14, bev=0.6)
-    for s in (-1, 1):
-        ell(f'{key}_rh{s}', (3.2, 2.0, 2.4), (s * (X + 2.4), 0, zr + 2.0), m['tilehi'], root, euler=(0, s * 35, 0), seg=14, rings=7)
-        down = Vector((0, -math.cos(th), -math.sin(th)))
-        p = apex + down * L + X_AX * (s * X)
-        ell(f'{key}_eh{s}', (3.0, 2.0, 1.4), tuple(p + Vector((s * 1.5, -1.0, 2.2))), m['tilehi'], root, euler=(25, -s * 25, 0), seg=14, rings=7)
-    _moss_on_slope(key, apex, L, th, X, 2.6, m, root, rnd, n=spec.get('moss', 3))
-    if spec.get('shop'):
-        cloth = _color(f'{key}_cloth', t['cloth'][spec.get('cloth', 0)])
-        cloth2 = _color(f'{key}_cloth2', '#F1E8D6')
-        for i in range(5):
-            _blk(f'{key}_aw{i}', (2 * hx * 0.9 / 5, 12, 1.0), (-hx * 0.9 + (2 * i + 1) * hx * 0.9 / 5, -hy - 6, z0 + 15.5), cloth if i % 2 == 0 else cloth2, root,
-                 bevel=0.3, euler=(22, 0, 0))
-        for s in (-1, 1):
-            _log(f'{key}_awp{s}', (s * hx * 0.85, -hy - 11, 0), (s * hx * 0.85, -hy - 11, z0 + 13.5), 0.8, m['wood'], root, seg=8, bev=0)
-        _stall_goods(key, Vector((hx * 0.3, -hy - 8, 0)), m, t, root, rnd)
-    for i in range(spec.get('shrubs', 2)):
-        M._shrub(f'{key}_s{i}', -hx - 4 + i * (2 * hx + 6), -hy - 3 + i * 3, 4.0 - i * 0.6, {'leaf': m['leaf'], 'flower': m['flower']}, root, rnd, flowers=1)
-
-
-def _stall_goods(key, at, m, t, parent, rnd, w=16, d=8):
-    """货摊台面：木台 + 一筐筐果蔬（小彩球）+ 地上两只木箱。"""
-    _blk(f'{key}_tb', (w, d, 2.0), tuple(at + Vector((0, 0, 8.0))), m['wood2'], parent, bevel=0.4)
-    for sx in (-1, 1):
-        for sy in (-1, 1):
-            _log(f'{key}_tl{sx}{sy}', at + Vector((sx * (w / 2 - 1.2), sy * (d / 2 - 1.2), 0)), at + Vector((sx * (w / 2 - 1.2), sy * (d / 2 - 1.2), 7.5)), 0.7,
-                 m['wood'], parent, seg=6, bev=0)
-    prod = [C.principled(f'{key}_pr{i}', c, rough=0.45, spec=0.4) for i, c in enumerate(t['produce'])]
-    k = 0
-    for i in range(3):
-        x = -w / 2 + 3 + i * (w - 6) / 2
-        _lathe(f'{key}_bk{i}', [(0.0, 9.0), (3.0, 9.0), (3.6, 11.5), (0.0, 11.5)], m['straw'], parent, seg=16).location = V(*(at + Vector((x, 0, 0))))
-        for j in range(4):
-            a = j * 1.6 + i
-            ell(f'{key}_fr{k}', (1.3, 1.3, 1.2), tuple(at + Vector((x + math.cos(a) * 1.4, math.sin(a) * 1.4, 12.2 + (j == 3) * 1.2))), prod[(i + j) % len(prod)],
-                parent, seg=10, rings=5)
-            k += 1
-    for i, (x, y) in enumerate(((w / 2 + 3, 2), (w / 2 + 2.5, -4))):
-        _blk(f'{key}_crate{i}', (5, 5, 4.5 if i == 0 else 3.5), tuple(at + Vector((x, y, 2.3 if i == 0 else 1.8))), m['wood2'], parent, bevel=0.4)
+    _studio(spec, pal, root, rnd)
 
 
 def _stall(spec, pal, root, rnd):
-    """集市摊位（参考图 1 广场）：货摊台面 + 四根细竿撑一张前低后高的布篷（两色条纹）。"""
+    """修补布篷的木货摊，石脚沿用聚落旧基座，无白条阳伞或售货亭饰边。"""
     key = f'env_{spec["key"]}'
     m = _mats(key, pal)
-    t = pal['env']['town']
-    _stall_goods(key, Vector((0, 0, 0)), m, t, root, rnd, w=18, d=10)
-    c1 = _color(f'{key}_c1', t['cloth'][spec['cloth']])
-    c2 = _color(f'{key}_c2', '#F1E8D6')
+    cloth = _color(f'{key}_cloth', pal['env']['town']['cloth'][spec['cloth']], rough=0.95)
+    _blk(f'{key}_foot', (28, 21, 2.8), (0, 0, 1.4), m['stone'], root, bevel=0.8)
     for i in range(4):
-        _blk(f'{key}_cn{i}', (24 / 4, 17, 1.0), (-9 + (2 * i + 1) * 3 - 3, 0.5, 22.0), c1 if i % 2 == 0 else c2, root, bevel=0.3, euler=(14, 0, 0))
-    for sx in (-1, 1):
-        for sy, h in ((-1, 19.8), (1, 24.2)):
-            _log(f'{key}_pole{sx}{sy}', (sx * 11, sy * 7.5, 0), (sx * 11, sy * 7.5, h), 0.75, m['wood'], root, seg=6, bev=0)
+        _blk(f'{key}_board{i}', (5.2, 12, 10), (-8.3 + i * 5.5, -1, 7), m['wood2'], root, bevel=0.35)
+    _blk(f'{key}_counter', (26, 16, 2), (0, -1, 13), m['wood'], root, bevel=0.6)
+    _panel(f'{key}_brace', Vector((0, -7.5, 7.5)), X_AX, FRONT_N, 23, 2, 1, m['wood'], root, bevel=0.3)
+    for s in (-1, 1):
+        _blk(f'{key}_post{s}', (2.6, 2.6, 26), (s * 10.2, 6.8, 14.5), m['wood'], root, bevel=0.5)
+        _log(f'{key}_stay{s}', (s * 10.2, 6.8, 27), (s * 10.2, -10, 23), 1, m['wood'], root, seg=8)
+    _blk(f'{key}_canopy', (30, 23, 1.3), (0, -1, 26), cloth, root, bevel=0.4, euler=(10, 0, 0))
+    _blk(f'{key}_patch', (6, 5, 0.35), (7, -4, 26.2), m['straw'], root, bevel=0.1, euler=(10, 0, 0))
+    if spec['cloth'] == 0:
+        for i in range(3):
+            _blk(f'{key}_crate{i}', (6, 6, 4), (-7 + 7 * i, -1, 16), m['wood2'], root, bevel=0.4)
+            ell(f'{key}_grain{i}', (2.5, 2, 1.5), (-7 + 7 * i, -1, 18), m['straw'], root, seg=12, rings=5)
+    elif spec['cloth'] == 1:
+        for i in range(3):
+            _blk(f'{key}_herbtray{i}', (6, 7, 1.5), (-7 + 7 * i, -1, 15), m['wood2'], root, bevel=0.3)
+            ell(f'{key}_herbs{i}', (2.6, 3, 1.6), (-7 + 7 * i, -1, 16.5), m['sage'], root, seg=12, rings=5)
+        _log(f'{key}_bundle', (7, 5, 17), (7, 5, 21), 2.2, m['sage'], root, seg=10)
+    else:
+        _blk(f'{key}_supplychest', (9, 7, 6), (5, 0, 17), m['wood2'], root, bevel=0.6)
+        for s in (-1, 1):
+            _blk(f'{key}_chestband{s}', (1.2, 7.3, 6.3), (5 + s * 2.5, 0, 17), m['trim'], root, bevel=0.2)
+        _log(f'{key}_jar', (-6, -2, 14), (-6, -2, 19), 2.3, m['stone'], root, seg=12, bev=0.5)
 
-
-# ---------- 童话村落（参考图 2） ----------
 
 def _house_w(spec, pal, root, rnd):
-    """木骨架房：石砌底层 + 微挑出的灰泥上层（深色木骨架：横梁 + 竖柱 + 斜撑）+ 陡坡彩色屋顶（木瓦一排排）+ 老虎窗 + 烟囱。"""
-    key = f'env_{spec["key"]}'
-    m = _mats(key, pal)
-    t = pal['env']['town']
-    roofc = t['roof_w'][spec['roof']]
-    rmat = _color(f'{key}_rf', roofc)
-    rdk = _color(f'{key}_rfd', C.mix_hex(roofc, '#20140F', 0.4))
-    shutter = _color(f'{key}_sht', t['shutter'][spec.get('shutter', 0)])
-    hx, hy = spec['hx'], spec['hy']
-    z1 = spec['ground']
-    zw = z1 + spec['upper']
-    C.rbox(f'{key}_gf', hx * U, hy * U, 0.0, z1 * U, 2.0 * U, 0.0, m['castle'], root, n=8, nz=3, k=3)
-    o = 1.6
-    C.rbox(f'{key}_uf', (hx + o) * U, (hy + o) * U, (z1 - 0.2) * U, zw * U, 1.6 * U, 0.0, m['plaster_w'], root, n=8, nz=3, k=3)
-    # 木骨架（迎光面 + 背光面）
-    for face, (n, u, half, w0) in enumerate(((FRONT_N, X_AX, hx + o, hy + o), (SIDE_N, Y_AX, hy + o, hx + o))):
-        c0 = n * (w0 + 0.3)
-        for zz in (z1 + 1.0, zw - 1.0):
-            _panel(f'{key}_tb{face}{zz:.0f}', c0 + Vector((0, 0, zz)), u, n, 2 * half + 0.6, 2.0, 1.2, m['timber'], root, bevel=0.3)
-        k = max(3, int(2 * half / 12))
-        xs = [-half + 1.0 + (2 * half - 2.0) * i / k for i in range(k + 1)]
-        for i, x in enumerate(xs):
-            _panel(f'{key}_tv{face}{i}', c0 + u * x + Vector((0, 0, (z1 + zw) / 2)), u, n, 1.8, zw - z1, 1.1, m['timber'], root, bevel=0.2)
-        for i in range(k):
-            if i % 2:
-                continue
-            a = c0 + u * xs[i] + Vector((0, 0, z1 + 1.5)) + n * 0.4
-            b = c0 + u * xs[i + 1] + Vector((0, 0, zw - 1.5)) + n * 0.4
-            _log(f'{key}_td{face}{i}', a, b, 0.8, m['timber'], root, seg=6, bev=0)
-    # 门 + 窗
-    M._door(key, Vector((-hx * 0.3, -hy, 0.5)), X_AX, FRONT_N, 8.0, 12.0,
-            {'frame': m['wood2'], 'door': _color(f'{key}_door', t['door_w']), 'dark': m['dark']}, root)
-    _rwin(f'{key}_gw', Vector((hx * 0.45, -hy, 8.0)), X_AX, FRONT_N, 5.5, 6.0, m, root, glow=True)
-    for i, x in enumerate((-hx * 0.42, hx * 0.4)):
-        _rwin(f'{key}_uw{i}', Vector((x, -hy - o, (z1 + zw) / 2 + 0.5)), X_AX, FRONT_N, 5.0, 6.5, m, root, shutters=shutter)
-    _rwin(f'{key}_sw', Vector((hx + o, -hy * 0.1, (z1 + zw) / 2 + 0.5)), Y_AX, SIDE_N, 5.0, 6.5, m, root, shutters=shutter)
-    # 花箱
-    fb = Vector((hx * 0.45, -hy - 1.6, 3.8))
-    _panel(f'{key}_fbox', fb, X_AX, FRONT_N, 8.0, 2.2, 2.4, m['wood2'], root, bevel=0.4)
-    for i, d in enumerate((-2.5, 0.0, 2.5)):
-        ell(f'{key}_fl{i}', (1.5, 1.4, 1.3), tuple(fb + Vector((d, -0.4, 1.8))), m['leaf'] if i == 1 else m['flower'], root, seg=12, rings=6)
-    # 屋顶
-    wy = hy + o + 0.5
-    X = hx + o + 3.5
-    apex, L, th, zu = _gable_roof(key, hx, zw, wy, spec.get('pitch', 52), 2.6, X, 4.0, rdk, rmat, root, rows='shingle')
-    _extrude(f'{key}_gable', [(-wy, zw - 1.0), (wy, zw - 1.0), (0, zu - 0.5)], -(hx + o - 0.4), hx + o - 0.4, m['plaster_w'], root)
-    gx = hx + o - 0.2
-    for i, (a, b) in enumerate((((gx, -wy * 0.7, zw), (gx, 0, zu - 2)), ((gx, wy * 0.7, zw), (gx, 0, zu - 2)), ((gx, 0, zw), (gx, 0, zu - 2)))):
-        _log(f'{key}_gt{i}', a, b, 0.9, m['timber'], root, seg=6, bev=0)
-    M._window(f'{key}_gw2', Vector((gx + 0.2, 0, zw + (zu - zw) * 0.38)), Y_AX, SIDE_N, 2.4,
-              {'frame': m['wood2'], 'glow': m['glow']}, root)
-    _log(f'{key}_ridge', (-X - 0.6, 0, zu + 3.2), (X + 0.6, 0, zu + 3.2), 2.0, rdk, root, seg=12, bev=0.5)
-    if spec.get('dormer'):
-        down = Vector((0, -math.cos(th), -math.sin(th)))
-        p = apex + down * (L * 0.52) + X_AX * (-hx * 0.25)
-        _blk(f'{key}_dm', (10, 9, 9), tuple(p + Vector((0, -2, 3))), m['plaster_w'], root, bevel=0.6)
-        _rwin(f'{key}_dmw', p + Vector((0, -6.6, 3)), X_AX, FRONT_N, 4.5, 4.5, m, root)
-        for s in (-1, 1):
-            _blk(f'{key}_dmr{s}', (8, 12, 1.6), tuple(p + Vector((s * 3.0, -2.5, 9.6))), rdk, root, bevel=0.4, euler=(0, s * 40, 0))
-    cx, cy = hx * 0.45, hy * 0.35
-    _log(f'{key}_chim', (cx, cy, zw), (cx, cy, zu + 9), 3.0, m['castle2'], root, seg=8, bev=0.6)
-    _log(f'{key}_chimc', (cx, cy, zu + 8.6), (cx, cy, zu + 10.4), 3.9, m['dark'], root, seg=8, bev=0.4)
-    M._shrub(f'{key}_s0', -hx - 4, -hy + 2, 4.5, {'leaf': m['leaf'], 'flower': m['flower']}, root, rnd, flowers=2)
-    M._shrub(f'{key}_s1', hx + 4, -hy - 2, 3.4, {'leaf': m['leaf'], 'flower': m['flower']}, root, rnd)
-
-
-def _round_tower(key, x, y, r, h, cap, spire, stone, m, parent, flag=None, windows=2):
-    """圆塔 + 外撇尖顶（城堡用）。"""
-    _lathe(f'{key}_body', [(0.0, 0.0), (r, 0.0), (r - 0.6, h), (0.0, h)], stone, parent, seg=40).location = V(x, y, 0)
-    _log(f'{key}_band', (x, y, h - 3.0), (x, y, h + 0.6), r + 1.2, stone, parent, seg=40, bev=0.6)
-    Rr = r * 1.3
-    outer = [(Rr + 0.3, h + 1.0)] + [(Rr * (1 - tt) ** 1.35, h + 1.0 + (cap - 1.0) * tt) for tt in (0.08, 0.2, 0.36, 0.55, 0.75, 0.92)] + [(0.0, h + cap)]
-    _lathe(f'{key}_cap', [(0.0, h + 2.0), (Rr - 0.6, h)] + outer, spire, parent, seg=40).location = V(x, y, 0)
-    for i in range(windows):
-        z = h * (0.4 + 0.3 * i)
-        az = math.radians(-60 + 40 * i)
-        n = Vector((math.cos(az), math.sin(az), 0))
-        u = Vector((-math.sin(az), math.cos(az), 0))
-        c = Vector((x, y, z)) + n * (r - 0.3)
-        _panel(f'{key}_w{i}', c + n * 0.4, u, n, 3.4, 6.5, 1.0, m['dark'], parent, bevel=0)
-        _log(f'{key}_wa{i}', c + Vector((0, 0, 3.2)), c + n * 1.0 + Vector((0, 0, 3.2)), 1.7, m['dark'], parent, seg=12, bev=0)
-    if flag is not None:
-        tip = h + cap
-        _log(f'{key}_pole', (x, y, tip - 1), (x, y, tip + 10), 0.55, m['dark'], parent, seg=6, bev=0)
-        _extrude(f'{key}_flag', [(0.0, 0.0), (0.0, 4.5), (7.5, 2.2)], -0.35, 0.35, flag, parent, loc=(x, y + 0.3, tip + 4.6))
+    _studio(spec, pal, root, rnd)
 
 
 def _castle(spec, pal, root, rnd):
-    """城堡（参考图 2 远景的紫尖顶城堡）：雉堞方形主楼 + 大门拱 + 后方高圆塔与左右两座小圆塔，紫色尖顶 + 小旗。"""
-    key = f'env_{spec["key"]}'
-    m = _mats(key, pal)
-    t = pal['env']['town']
-    spire = _color(f'{key}_spire', t['spire'])
-    flag = _color(f'{key}_flag', t['roof_w']['a'])
-    hx, hy, hk = spec['hx'], spec['hy'], spec['keep']
-    _blk(f'{key}_plinth', (2 * hx + 8, 2 * hy + 8, 4), (0, 0, 2), m['castle2'], root, bevel=1.0)
-    _round_tower(f'{key}_tm', -hx * 0.25, hy * 0.55, 15, spec['main'], 46, spire, m['castle'], m, root, flag=flag, windows=3)
-    C.rbox(f'{key}_keep', hx * U, hy * U, 3.5 * U, hk * U, 2.0 * U, 0.0, m['castle'], root, n=8, nz=4, k=3)
-    # 雉堞（迎光面 + 背光面顶沿）
-    for i in range(int(2 * hx / 8) + 1):
-        x = -hx + 2.5 + i * 8
-        if x > hx - 2:
-            break
-        _blk(f'{key}_mf{i}', (4.6, 4.0, 5.0), (x, -hy + 1.6, hk + 2.4), m['castle'], root, bevel=0.6)
-    for i in range(int(2 * hy / 8) + 1):
-        y = -hy + 2.5 + i * 8
-        if y > hy - 2:
-            break
-        _blk(f'{key}_ms{i}', (4.0, 4.6, 5.0), (hx - 1.6, y, hk + 2.4), m['castle'], root, bevel=0.6)
-    _blk(f'{key}_cor', (2 * hx + 1.2, 2.4, 2.0), (0, -hy - 0.2, hk - 1.0), m['castle2'], root, bevel=0.5)
-    _blk(f'{key}_cos', (2.4, 2 * hy + 1.2, 2.0), (hx + 0.2, 0, hk - 1.0), m['castle2'], root, bevel=0.5)
-    # 大门拱 + 窗
-    g = Vector((hx * 0.1, -hy, 3.5))
-    _panel(f'{key}_gate', g + FRONT_N * 0.6 + Vector((0, 0, 9)), X_AX, FRONT_N, 14, 18, 1.0, m['dark'], root, bevel=0)
-    _log(f'{key}_gatea', g + FRONT_N * 0.1 + Vector((0, 0, 18)), g + FRONT_N * 1.1 + Vector((0, 0, 18)), 7.0, m['dark'], root, seg=28, bev=0)
-    _log(f'{key}_gatef', g + FRONT_N * -0.2 + Vector((0, 0, 18)), g + FRONT_N * 1.6 + Vector((0, 0, 18)), 8.6, m['castle2'], root, seg=28, bev=0.5)
-    for i, x in enumerate((-hx * 0.6, hx * 0.62)):
-        _rwin(f'{key}_fw{i}', Vector((x, -hy, hk * 0.62)), X_AX, FRONT_N, 4.5, 8.0, m, root)
-    for i, y in enumerate((-hy * 0.45, hy * 0.4)):
-        _rwin(f'{key}_sw{i}', Vector((hx, y, hk * 0.62)), Y_AX, SIDE_N, 4.5, 8.0, m, root)
-    # 两座小圆塔：左前角、右后角
-    _round_tower(f'{key}_tl', -hx, -hy, 10, hk + 16, 30, spire, m['castle'], m, root, flag=None)
-    _round_tower(f'{key}_tr', hx, hy * 0.6, 10, hk + 24, 32, spire, m['castle'], m, root, flag=flag)
-    for i in range(3):
-        M._shrub(f'{key}_s{i}', -hx * 0.7 + i * hx * 0.75, -hy - 7 - (i % 2) * 2, 4.5 - i * 0.5, {'leaf': m['leaf'], 'flower': m['flower']}, root, rnd, flowers=1)
+    _courtyard(spec, pal, root, rnd)
 
 
 # ---------- 人物 / 车辆 ----------
 
 def _folk(spec, pal, root, rnd):
-    """点缀小人（身高 ≈ 21）：两腿 + 长袍身子 + 头 + 帽子（草笠 / 布帽 / 头巾 / 发髻）+ 手里一样东西（篮子 / 扁担 / 无）。"""
+    """聚落居民 / 修理匠：粗布上衣、旧皮靴、皮包和软工帽。"""
     key = f'env_{spec["key"]}'
     m = _mats(key, pal)
     t = pal['env']['town']
-    robe = _color(f'{key}_robe', t['folk'][spec['robe']])
-    trim = _color(f'{key}_trim', t['folk'][spec.get('trim', (spec['robe'] + 3) % len(t['folk']))])
+    shirt = _color(f'{key}_shirt', t['folk'][spec['color']])
+    pants = _color(f'{key}_pants', t['wood_e'])
+    accent = _color(f'{key}_leather', t['wood_e2'], rough=0.9)
     for s in (-1, 1):
-        _log(f'{key}_leg{s}', (s * 1.3, 0.3 * s, 0), (s * 1.1, 0, 6.0), 1.05, m['dark'], root, seg=8, bev=0.3)
-    _lathe(f'{key}_body', [(0.0, 4.5), (3.6, 5.0), (3.3, 9.0), (2.6, 13.5), (2.2, 15.2), (0.0, 15.4)], robe, root, seg=20)
-    _log(f'{key}_belt', (0, 0, 9.4), (0, 0, 10.6), 3.25, trim, root, seg=20, bev=0)
+        _blk(f'{key}_boot{s}', (2.6, 4, 2.6), (s * 1.65, -0.8 + s * 0.3, 1.4), m['wood'], root, bevel=0.6)
+        _log(f'{key}_leg{s}', (s * 1.65, s * 0.3, 2), (s * 1.45, 0, 7.5), 1.25, pants, root, seg=10, bev=0.55)
+    _blk(f'{key}_hips', (5.6, 4, 3), (0, 0, 7), pants, root, bevel=1)
+    _blk(f'{key}_shirt', (6.2, 4.8, 7), (0, 0, 11), shirt, root, bevel=1.8)
+    _log(f'{key}_neck', (0, 0, 13), (0, 0, 15.5), 1.1, m['skin'], root, seg=12, bev=0.4)
     for s in (-1, 1):
-        sh = Vector((s * 2.6, 0, 14.0))
-        hand = Vector((s * 3.6, -1.6, 9.5)) if spec.get('item') != 'pole' else Vector((s * 3.0, -2.2, 14.0))
-        _log(f'{key}_arm{s}', sh, hand, 0.95, robe, root, seg=8, bev=0.3)
-        ell(f'{key}_hand{s}', (0.9, 0.9, 0.9), tuple(hand), m['skin'], root, seg=8, rings=4)
-    ell(f'{key}_head', (2.4, 2.3, 2.6), (0, 0, 17.6), m['skin'], root, seg=16, rings=8)
-    hat = spec.get('hat', 'none')
-    if hat == 'straw':
-        _lathe(f'{key}_hat', [(0.0, 19.0), (5.4, 19.2), (5.0, 19.7), (1.0, 22.6), (0.0, 22.8)], m['straw'], root, seg=24)
-    elif hat == 'cap':
-        ell(f'{key}_hat', (2.6, 2.6, 1.6), (0, 0.2, 19.4), trim, root, seg=14, rings=7)
-    elif hat == 'scarf':
-        ell(f'{key}_hat', (2.7, 2.6, 2.0), (0, 0.5, 18.6), trim, root, seg=14, rings=7)
-    else:
-        ell(f'{key}_hat', (2.5, 2.4, 1.9), (0, 0.6, 18.9), m['hair'], root, seg=14, rings=7)
-        ell(f'{key}_bun', (1.3, 1.3, 1.3), (0, 1.6, 20.4), m['hair'], root, seg=10, rings=5)
-    item = spec.get('item')
-    if item == 'basket':
-        _lathe(f'{key}_bk', [(0.0, 7.0), (2.0, 7.0), (2.6, 10.0), (0.0, 10.0)], m['straw'], root, seg=14).location = V(4.2, -1.8, 0)
-        prod = C.principled(f'{key}_pr', t['produce'][spec['robe'] % len(t['produce'])], rough=0.45)
-        ell(f'{key}_bkf', (2.0, 2.0, 1.2), (4.2, -1.8, 10.2), prod, root, seg=10, rings=5)
-    elif item == 'pole':
-        _log(f'{key}_pole', (-9, -2.2, 14.6), (9, -2.2, 14.6), 0.6, m['wood'], root, seg=6, bev=0)
+        shoulder = Vector((s * 3.0, 0, 12.8))
+        elbow = Vector((s * 3.7, -0.3, 10.7))
+        hand = Vector((s * 4.0, -1.2, 8.9))
+        _log(f'{key}_sleeve{s}', shoulder, elbow, 1.45, shirt, root, seg=10, bev=0.6)
+        _log(f'{key}_arm{s}', elbow, hand, 0.95, m['skin'], root, seg=10, bev=0.4)
+        ell(f'{key}_hand{s}', (1, 1, 1.15), tuple(hand), m['skin'], root, seg=10, rings=5)
+    ell(f'{key}_head', (3.15, 2.8, 3.35), (0, -0.05, 17.2), m['skin'], root, seg=16, rings=8)
+    ell(f'{key}_hair', (3.2, 2.85, 1.85), (0, 0.55, 19), m['hair'], root, seg=14, rings=7)
+    if spec['hat'] in ('cap', 'workcap'):
+        hat = m['straw'] if spec['hat'] == 'workcap' else shirt
+        ell(f'{key}_clothcap', (3.4, 3.0, 1.3), (0, 0.1, 19.6), hat, root, seg=14, rings=7)
+        _blk(f'{key}_shortbrim', (4.7, 2.0, 0.7), (0, -2, 19.1), hat, root, bevel=0.3)
+    _blk(f'{key}_belt', (6.3, 4.9, 0.8), (0, 0, 8.9), accent, root, bevel=0.3)
+    # 克制面部细节；低饱和衣料和随身修理物件区分人物。
+    for s in (-1, 1):
+        ell(f'{key}_eye{s}', (0.35, 0.3, 0.45), (s * 1.05, -2.67, 17.4), m['dark'], root, seg=8, rings=4)
+    ell(f'{key}_nose', (0.6, 0.6, 0.6), (0, -2.9, 16.8), m['skin'], root, seg=10, rings=5)
+    if spec.get('item') == 'satchel':
+        _blk(f'{key}_satchel', (3.4, 3, 4), (3.2, 0.3, 8), accent, root, bevel=0.8)
+        _log(f'{key}_shoulderstrap', (-2.5, -2.6, 13.3), (2.8, -2.6, 8.5), 0.45, accent, root, seg=8, bev=0)
+    elif spec.get('item') == 'backpack':
+        _blk(f'{key}_backpack', (5.4, 3, 5.7), (0, 3.05, 10.5), accent, root, bevel=1.0)
         for s in (-1, 1):
-            _log(f'{key}_rope{s}', (s * 8, -2.2, 14.6), (s * 8, -2.2, 7.6), 0.25, m['straw'], root, seg=4, bev=0)
-            _lathe(f'{key}_load{s}', [(0.0, 4.5), (2.6, 4.5), (3.0, 7.6), (0.0, 7.6)], m['straw'], root, seg=14).location = V(s * 8, -2.2, 0)
+            _blk(f'{key}_strap{s}', (0.9, 0.8, 5), (s * 1.9, -2.3, 11.5), accent, root, bevel=0.3)
+    elif spec.get('item') == 'toolbox':
+        _blk(f'{key}_toolbox', (4.8, 3.6, 4), (4.8, -1.4, 6.1), accent, root, bevel=1)
+        _blk(f'{key}_handle', (2.8, 1.5, 1), (4.8, -1.4, 8.6), m['trim'], root, bevel=0.4)
+    if spec.get('worker'):
+        _panel(f'{key}_apron', Vector((0, -2.5, 10)), X_AX, FRONT_N, 4.3, 6.3, 0.6, accent, root, bevel=0.3)
+        _panel(f'{key}_pocket', Vector((0, -2.9, 10)), X_AX, FRONT_N, 2.5, 1.8, 0.4, m['wood'], root, bevel=0.2)
 
 
 def _cart(spec, pal, root, rnd):
@@ -548,7 +442,7 @@ def _auto(spec, pal, root, rnd):
     key = f'env_{spec["key"]}'
     m = _mats(key, pal)
     t = pal['env']['town']
-    body = C.vinyl(f'{key}_body', t[spec['color']], rough=0.5)
+    body = _color(f'{key}_body', t[spec['color']])
     rust = C.principled(f'{key}_rust', t['rust'], rough=0.8, spec=0.2)
     L, W = spec['l'], spec['w']
     van = spec['type'] == 'van'
@@ -641,7 +535,7 @@ def _giant_head(spec, pal, root, rnd):
     top = Vector((a * 0.2, b * 0.1, c * 0.97))
     _log(f'{key}_ant', top, top + Vector((6, -3, 22)), 2.0, pat2, h, seg=10, bev=0.4)
     ell(f'{key}_antb', (3.4, 3.4, 3.4), tuple(top + Vector((6.6, -3.3, 24))), pat2, h, seg=14, rings=7)
-    # 基部小门（游客能走进去的那种）
+    # 基部检修小门（保留原始遗迹几何，可供居民进入修缮）
     p, n = M.on_surface(R, a * 0.38, -c * 0.43)
     u, _, _ = _frame(n)
     _panel(f'{key}_doorf', p + n * 1.0, u, n, 16, 24, 2.6, pat2, h, bevel=0.8)
@@ -740,25 +634,24 @@ BUILD = {
 }
 
 SPECS = [
-    # 东方古镇
-    {'key': 'TOWERE', 'kind': 'tower_e', 'hx': 22, 'h': 150, 'upper': 26, 'cap': 30},
-    {'key': 'HOUSEE1', 'kind': 'house_e', 'hx': 40, 'hy': 24, 'wall': 40, 'storeys': 2, 'pitch': 32, 'moss': 4},
-    {'key': 'HOUSEE2', 'kind': 'house_e', 'hx': 34, 'hy': 22, 'wall': 26, 'storeys': 1, 'pitch': 30, 'shop': True, 'cloth': 0, 'moss': 2},
+    # 原生源图巨堡宽约270px，是平层屋的约2.7倍；运行时不再重复乘三。
+    {'key': 'TOWERE', 'kind': 'tower_e', 'hx': 94, 'hy': 48, 'wall': 57, 'tower': 76, 'turret': 18, 'gate': 19, 'spring': 22, 'keep': 110},
+    {'key': 'HOUSEE1', 'kind': 'house_e', 'hx': 35, 'hy': 23, 'wall': 30, 'role': 'dwelling'},
+    {'key': 'HOUSEE2', 'kind': 'house_e', 'hx': 31, 'hy': 21, 'wall': 27, 'role': 'shop'},
     {'key': 'STALL01', 'kind': 'stall', 'cloth': 0},
     {'key': 'STALL02', 'kind': 'stall', 'cloth': 1},
-    {'key': 'STALL03', 'kind': 'stall', 'cloth': 2},
-    # 童话村落
-    {'key': 'CASTLE', 'kind': 'castle', 'hx': 36, 'hy': 28, 'keep': 70, 'main': 140},
-    {'key': 'HOUSEW1', 'kind': 'house_w', 'hx': 30, 'hy': 22, 'ground': 18, 'upper': 22, 'pitch': 54, 'roof': 'a', 'dormer': True, 'shutter': 0},
-    {'key': 'HOUSEW2', 'kind': 'house_w', 'hx': 26, 'hy': 20, 'ground': 16, 'upper': 20, 'pitch': 55, 'roof': 'b', 'shutter': 1},
-    {'key': 'HOUSEW3', 'kind': 'house_w', 'hx': 24, 'hy': 21, 'ground': 17, 'upper': 22, 'pitch': 56, 'roof': 'c', 'dormer': True, 'shutter': 2},
-    # 人物 / 车辆
-    {'key': 'FOLK01', 'kind': 'folk', 'robe': 0, 'hat': 'straw', 'item': 'basket'},
-    {'key': 'FOLK02', 'kind': 'folk', 'robe': 1, 'hat': 'cap'},
-    {'key': 'FOLK03', 'kind': 'folk', 'robe': 2, 'hat': 'bun'},
-    {'key': 'FOLK04', 'kind': 'folk', 'robe': 3, 'hat': 'straw', 'item': 'pole'},
-    {'key': 'FOLK05', 'kind': 'folk', 'robe': 4, 'hat': 'scarf', 'item': 'basket'},
-    {'key': 'FOLK06', 'kind': 'folk', 'robe': 5, 'hat': 'cap', 'trim': 0},
+    {'key': 'STALL03', 'kind': 'stall', 'cloth': 3},
+    {'key': 'CASTLE', 'kind': 'castle', 'hx': 39, 'hy': 23, 'wall': 26, 'tower': 34, 'turret': 9, 'gate': 8, 'spring': 11},
+    {'key': 'HOUSEW1', 'kind': 'house_w', 'hx': 30, 'hy': 22, 'wall': 30, 'role': 'workshop'},
+    {'key': 'HOUSEW2', 'kind': 'house_w', 'hx': 28, 'hy': 21, 'wall': 27, 'role': 'greenhouse'},
+    {'key': 'HOUSEW3', 'kind': 'house_w', 'hx': 30, 'hy': 22, 'wall': 28, 'role': 'warehouse'},
+    # 长期居住的石木聚落居民；粗布皮包与旧工帽，无游客白帽、安全帽。
+    {'key': 'FOLK01', 'kind': 'folk', 'color': 0, 'hat': 'cap', 'item': 'satchel'},
+    {'key': 'FOLK02', 'kind': 'folk', 'color': 1, 'hat': 'workcap', 'item': 'toolbox', 'worker': True},
+    {'key': 'FOLK03', 'kind': 'folk', 'color': 2, 'hat': 'none'},
+    {'key': 'FOLK04', 'kind': 'folk', 'color': 3, 'hat': 'workcap', 'item': 'toolbox', 'worker': True},
+    {'key': 'FOLK05', 'kind': 'folk', 'color': 4, 'hat': 'none', 'item': 'backpack'},
+    {'key': 'FOLK06', 'kind': 'folk', 'color': 5, 'hat': 'cap'},
     {'key': 'CART01', 'kind': 'cart'},
     {'key': 'VAN01', 'kind': 'auto', 'type': 'van', 'l': 24, 'w': 11, 'color': 'van', 'yaw': 24, 'tilt': 5, 'moss': 8},
     {'key': 'CAR01', 'kind': 'auto', 'type': 'car', 'l': 19, 'w': 9, 'color': 'car', 'yaw': -16, 'tilt': -4, 'moss': 5},

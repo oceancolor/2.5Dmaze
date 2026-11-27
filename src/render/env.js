@@ -17,12 +17,20 @@ const envName = (k) => `ENV_${k}_na_00`;
 export const CLIFF = 28;
 /** 前方布景最多盖住土崖的下 40%：上面（草皮卷边 + 两层地层）始终露出来。 */
 const CLIFF_SHOW = Math.round(CLIFF * 0.6);
-/** 林带半径（格）。 */
-const RING = 20; // 2026-11-09 大景离地图更远（到 ~250 px），林带放宽，不然小图上大景外面就是空底色
+/** 景物三倍；土崖仍是逐格对齐的地图地形。密林向外延续，冠层交叠而非逐株陈列。 */
+const SCENE_SCALE = 3;
+const RING = 32;
 /** 低于这个缩放比就整圈烘焙（近景逐件画太贵）。 */
 export const BAKE_BELOW = 0.45;
+/** 两层共不超过约 32 MiB RGBA，且相邻低缩放档复用同一分辨率。 */
+const BAKE_SCALE = BAKE_BELOW;
+const BAKE_PIXELS = 4 * 1024 * 1024;
+const BAKE_SIDE = 4096;
+const isPlant = (name) => /^ENV_(TREE|PINE|MAPLE|BUSH)/.test(name);
+const smooth = (t) => { const x = Math.max(0, Math.min(1, t)); return x * x * (3 - 2 * x); };
+const random = (x, y) => (tileHash(x, y) >>> 0) / 4294967296;
 
-// 林相按 3×3 格一片：阔叶林 / 塔松林 / 林间空地（树稀、灌木石块多、露出深色林地）
+// 林相按大片分簇：阔叶林 / 塔松林 / 林间空地（树稀、灌木石块多、露出深色林地）
 const ZONES = [
   [50, [['TREE01', 30], ['TREE04', 28], ['TREE02', 26], ['TREE03', 8], ['PINE01', 4], [null, 4]]],
   [28, [['PINE01', 52], ['TREE02', 16], ['TREE03', 16], ['TREE04', 8], [null, 8]]],
@@ -32,37 +40,34 @@ const NEAR = [['BUSH01', 34], ['BUSH02', 24], ['ROCK01', 6], ['TREE03', 25], [nu
 const FOOT = [['BUSH01', 50], ['BUSH02', 35], ['ROCK01', 15]];
 
 /**
- * 场外大景（2026-11-09，按用户参考图重做，模型见 tools/art/blender/town.py）：三处，都在后方（不压地图）。
- *   左上边中点：东方古镇（望楼、白墙灰瓦民居、集市摊位、红枫、赶集的人、手推车）—— 参考图「建筑尺度与风格 1」
- *   右上边中点：童话村落（紫尖顶城堡、木骨架彩顶房、村民）—— 参考图「建筑尺度与风格 2」
- *   顶角外：守林巨像遗迹（半埋的巨像头 + 巨手 + 废弃车辆 + 游人）—— 参考图「雕塑尺度 1」
- * 坐标：[名, u, v]：u 沿该边（往顶角为正）、v 往边外（离地图越远越大），单位世界 px；顶角那一簇 u = 横向、v = 往上。
- * 比例：点缀人物身高 ≈ 21 px，民居 ≈ 4–5 人高、望楼 ≈ 10 人高、巨像头 ≈ 10 人高（参考图的比例）。
+ * 林中聚落（模型见 tools/art/blender/town.py），都在地图后方：
+ *   east：大石堡、石木民居与修缮摊位；west：林间机工作坊与住屋。
+ *   giant：石堡聚落上游的半埋巨像、巨手与旧车，不再独悬于全部屋顶之外。
+ * 坐标：[名, u, v]：u 沿边向顶角、v 往林内；giant 相对石堡邻里原点，u 向右、v 向上。
+ * 坐标与非植物景物均乘三；植物在三倍上下错落，六位居民只在门口和作坊附近活动。
  */
 const TOWN = {
   east: [
     ['TOWERE', -40, 175], ['HOUSEE1', 110, 128], ['HOUSEE2', -185, 112], ['MAPLE01', 205, 190], ['MAPLE02', -280, 160], ['MAPLE01', 25, 250],
     ['STALL01', -70, 78], ['STALL02', 8, 86], ['STALL03', -135, 62], ['CART01', 62, 58],
-    ['FOLK01', -95, 44], ['FOLK03', -32, 52], ['FOLK05', 28, 40], ['FOLK02', 84, 82], ['FOLK04', -150, 90], ['FOLK06', 128, 64],
-    ['FOLK03', -8, 120], ['FOLK01', 60, 118], ['FOLK02', -210, 66], ['FOLK05', 166, 100], ['FOLK04', -60, 128],
+    ['FOLK01', -185, 72], ['FOLK03', 110, 90], ['FOLK05', -62, 54],
     // 后排再起两三栋，读作「一座镇子」而不是一个广场
     ['HOUSEE2', -265, 235], ['HOUSEE1', 150, 250], ['HOUSEE2', 300, 215], ['MAPLE02', -150, 250],
   ],
   west: [
     ['CASTLE', 30, 215], ['HOUSEW1', -120, 120], ['HOUSEW2', 160, 116], ['HOUSEW3', -15, 100], ['MAPLE02', -230, 170], ['TREE01', 250, 180],
-    ['CART01', 82, 58], ['FOLK06', -70, 52], ['FOLK02', -20, 44], ['FOLK05', 40, 70], ['FOLK03', 120, 60], ['FOLK01', -160, 74], ['FOLK04', 190, 82],
+    ['CART01', 82, 58], ['FOLK02', -120, 85], ['FOLK04', 40, 160], ['FOLK06', -10, 65],
     ['HOUSEW2', -235, 225], ['HOUSEW1', 215, 245], ['HOUSEW3', 300, 170],
   ],
   giant: [
-    ['GIANTHEAD', -40, 250], ['GIANTHAND', 175, 150], ['VAN01', -225, 130], ['CAR01', 70, 98],
-    ['FOLK02', -10, 118], ['FOLK06', 18, 110], ['FOLK05', -60, 104], ['FOLK01', 130, 96], ['FOLK03', -160, 92],
+    ['GIANTHEAD', 0, 0], ['GIANTHAND', 105, -48], ['VAN01', -110, -80], ['CAR01', 55, -95],
   ],
 };
-/** 空地（同一套 u / v，椭圆 ru × rv，沿边方向展开）：里面的树约 1/3 换成灌木 / 石块，其余清掉；地面按 tone 铺色。 */
+/** 门前与屋间的零碎土路色斑；不以整块椭圆砍空树林，也不铺大广场。 */
 const TOWN_CLEARINGS = {
-  east: [[-40, 95, 250, 85, 'plaza'], [-40, 175, 70, 45, 'plaza']],
-  west: [[20, 110, 230, 80, 'path'], [30, 215, 80, 50, 'path']],
-  giant: [[-10, 165, 270, 120, 'meadow']],
+  east: [[-185, 76, 24, 10, 'path'], [110, 92, 28, 11, 'path'], [-60, 58, 35, 9, 'path'], [-30, 130, 30, 12, 'path']],
+  west: [[-120, 86, 25, 9, 'path'], [32, 162, 32, 12, 'path'], [145, 82, 27, 10, 'path']],
+  giant: [[-90, -68, 27, 10, 'path'], [45, -87, 23, 9, 'path']],
 };
 const GROUND = { plaza: [205, 196, 176], path: [176, 148, 104], meadow: [96, 140, 74], forest: [74, 104, 60] };
 /** 发光：[名, 光色, 高度系数（0 = 落地点、1 = 剪影顶）, 半径系数]。巨像的琥珀眼在暗角之上透出来。 */
@@ -88,6 +93,16 @@ function pickWeighted(table, u) {
   return table[table.length - 1][0];
 }
 
+/** 完整绘制包围盒：sprite 与同倍率落地影都计入裁剪 / 烘焙边界。 */
+function scaledBox(b, scale, shadow = true) {
+  const rx = shadow ? Math.max(2, (b.r - b.l) * 0.55) : 0;
+  return {
+    l: Math.min(b.l, -rx) * scale, r: Math.max(b.r, rx) * scale,
+    t: Math.max(b.t, shadow ? 2 + rx * 0.5 : 0) * scale,
+    b: Math.max(b.b, shadow ? rx * 0.5 - 2 : 0) * scale,
+  };
+}
+
 /** 菱形下边线（世界）在横坐标 x 处的 y：地图在屏幕上的最低处。 */
 export const lowEdgeY = (size, wx) => size * 2 * HALF_H - Math.abs(wx) / HALF_W * HALF_H;
 
@@ -98,16 +113,36 @@ export const lowEdgeY = (size, wx) => size * 2 * HALF_H - Math.abs(wx) / HALF_W 
 export function buildPlan(size, boxOf) {
   const N = size;
   const at = (x, y) => tileCenter(x, y);
-  const fits = (n, wx, wy) => {
-    const b = boxOf(n);
-    const xm = Math.min(Math.max(0, wx + b.l), wx + b.r); // 区间内离菱形中轴最近的点 = 下边线最低处
+  const boxes = new Map();
+  const box = (name) => {
+    if (!boxes.has(name)) {
+      try { boxes.set(name, boxOf(name) || null); } catch { boxes.set(name, null); }
+    }
+    return boxes.get(name);
+  };
+  const fits = (name, wx, wy, scale) => {
+    if (!box(name)) return false;
+    const b = scaledBox(box(name), scale);
+    const xm = Math.min(Math.max(0, wx + b.l), wx + b.r); // 整个缩放宽度内，下边线最低的一点
     return wy - b.t >= lowEdgeY(N, xm) + CLIFF_SHOW;
   };
-  const shorter = ['TREE01', 'TREE04', 'PINE01', 'TREE02', 'TREE03', 'BUSH01', 'ROCK01', 'BUSH02']
-    .map(envName).sort((p, q) => boxOf(q).t - boxOf(p).t);
-  const fallback = (n, wx, wy) => {
-    const i = shorter.indexOf(n);
-    return shorter.slice(i < 0 ? 0 : i).find((m) => fits(m, wx, wy)) || null;
+  const shorter = ['TREE01', 'TREE04', 'PINE01', 'TREE02', 'TREE03', 'BUSH01', 'BUSH02']
+    .map(envName).filter((name) => box(name)).sort((p, q) => box(q).t - box(p).t);
+  const vegetationScale = (wx, wy, isFront, variation) => {
+    const far = 2.3 + variation * 1.3;
+    const distance = wy - lowEdgeY(N, wx) - CLIFF_SHOW;
+    const near = 0.5 + variation * 0.55;
+    return isFront ? near + (far - near) * smooth((distance - 24) / 360) : far;
+  };
+  // 不把每棵树挤到同一高度线：保留随机尺度，放不下就换矮植物，仍放不下则留出空隙。
+  const planting = (name, wx, wy, isFront, variation) => {
+    const plantScale = vegetationScale(wx, wy, isFront, variation);
+    const scale = isPlant(name) ? plantScale : SCENE_SCALE;
+    if (box(name) && (!isFront || fits(name, wx, wy, scale))) return { name, scale };
+    if (!isFront) return null;
+    const height = box(name)?.t ?? Infinity;
+    const fallback = shorter.find((n) => box(n).t <= height && fits(n, wx, wy, plantScale));
+    return fallback ? { name: fallback, scale: plantScale } : null;
   };
 
   const back = [];
@@ -122,83 +157,156 @@ export function buildPlan(size, boxOf) {
   cliffs.push({ name: 'ENV_CLIFF_S_na_00', at: at(N - 1, N - 1), depth: 2 * N - 2 });
   cliffs.sort((p, q) => p.depth - q.depth);
 
-  // 崖脚：沿两条前沿约 60% 的格放一件灌木 / 石块（沿边偏移 ±0.3 格）
+  // 崖脚两层错位低灌木填接密林；每件仍通过完整剪影和落地影的前沿安全检查。
   for (let i = 0; i < N; i++) {
-    for (const side of [0, 1]) {
+    for (const side of [0, 1]) for (const row of [0, 1]) {
       const [gx, gy] = side ? [N - 1, i] : [i, N - 1];
-      const h = tileHash(gx * 5 + 11 + side * 97, gy * 3 + 29);
-      if ((h & 255) / 256 > 0.6) continue;
+      const h = tileHash(gx * 5 + 11 + side * 97, gy * 3 + 29 + row * 193);
+      if ((h & 255) / 256 > 0.88) continue;
       const [cx, cy] = at(gx, gy);
-      const t = (((h >>> 8) & 255) / 255 - 0.5) * 0.6;
+      const t = (((h >>> 8) & 255) / 255 - 0.5) * 1.5;
       const wx = side ? cx + 16 - 32 * t : cx - 16 + 32 * t;
-      const wy = cy + 8 + 16 * t + CLIFF + 4;
-      const n = fallback(envName(pickWeighted(FOOT, ((h >>> 16) & 0xffff) / 65536)), wx, wy);
-      if (n) front.push({ name: n, wx, wy, depth: gx + gy + 0.5 });
+      const wy = cy + 8 + 16 * t + CLIFF + 16 + row * 30 + random(gx + 149, gy + side * 137 + row * 83) * 24;
+      const item = planting(envName(pickWeighted(FOOT, ((h >>> 16) & 0xffff) / 65536)), wx, wy, true, random(gx + 503, gy + 277 + row * 17));
+      if (item) front.push({ ...item, wx, wy, depth: wy });
     }
   }
 
-  // 场外各格：一格一件，格内抖动 ±7 / ±3 px
+  // 格子只作为确定性采样种子：平滑簇密度 + 大幅二维抖动，三倍树冠不再形成等距棋盘。
+  const cluster = (gx, gy) => {
+    const x = gx / 7, y = gy / 7;
+    const ix = Math.floor(x), iy = Math.floor(y);
+    const u = smooth(x - ix), v = smooth(y - iy);
+    const row = (dy) => random(ix + 611, iy + dy + 997) * (1 - u) + random(ix + 612, iy + dy + 997) * u;
+    return row(0) * (1 - v) + row(1) * v;
+  };
   for (let gy = -RING; gy < N + RING; gy++) {
     for (let gx = -RING; gx < N + RING; gx++) {
       if (gx >= 0 && gy >= 0 && gx < N && gy < N) continue;
-      const h = tileHash(gx + 3001, gy + 7919);
       const isFront = gx >= N || gy >= N;
-      const near = isFront && Math.max(gx, gy) === N;
-      const zone = pickWeighted(ZONES.map(([w], i) => [i, w]), (tileHash(Math.floor(gx / 3) + 61, Math.floor(gy / 3) + 17) & 0xffff) / 65536);
-      const k = pickWeighted(near ? NEAR : ZONES[zone][1], (h & 0xffff) / 65536);
-      if (!k) continue;
       const [cx, cy] = at(gx, gy);
-      const wx = cx + ((h >>> 16) & 15) - 7.5;
-      const wy = cy + CLIFF + ((h >>> 20) & 7) - 3.5;
-      const n = isFront ? fallback(envName(k), wx, wy) : envName(k);
-      if (!n) continue;
-      (isFront ? front : back).push({ name: n, wx, wy, depth: gx + gy });
+      const wx = cx + (random(gx + 3001, gy + 7919) - 0.5) * 72;
+      const wy = cy + CLIFF + (random(gx + 4051, gy + 2251) - 0.5) * 44;
+      const distance = wy - lowEdgeY(N, wx) - CLIFF_SHOW;
+      const near = isFront && distance < 125;
+      const density = Math.min(0.88, (0.35 + 0.30 * cluster(gx, gy) ** 2) * (near ? 1.45 : 1));
+      if (random(gx + 9011, gy + 1237) > density) continue;
+      const zone = pickWeighted(ZONES.map(([w], i) => [i, w]), random(Math.floor(gx / 7) + 61, Math.floor(gy / 7) + 17));
+      const k = pickWeighted(near ? NEAR : ZONES[zone][1], random(gx + 5333, gy + 8831));
+      if (!k) continue;
+      const item = planting(envName(k), wx, wy, isFront, random(gx + 7079, gy + 3253));
+      if (item) (isFront ? front : back).push({ ...item, wx, wy, depth: wy });
     }
   }
 
   const order = (p, q) => p.depth - q.depth || p.wx - q.wx;
   const F = frames(N);
   const place = (f, u, v) => [f.o[0] + f.e[0] * u + f.n[0] * v, f.o[1] + f.e[1] * u + f.n[1] * v];
+  // 遗迹沿石堡所在林带延续；随地图尺寸跟随邻里，而不是固定在遥远顶角。
+  F.giant.o = place(F.east, 240 * SCENE_SCALE, 170 * SCENE_SCALE);
   const marks = [];
   for (const [cl, list] of Object.entries(TOWN)) {
     for (const [k, u, v] of list) {
-      const [wx, wy] = place(F[cl], u, v);
+      const [wx, wy] = place(F[cl], u * SCENE_SCALE, v * SCENE_SCALE);
       const name = envName(k);
-      let ok = null;
-      try {
-        ok = boxOf(name);
-      } catch {
-        ok = null;
-      }
-      if (!ok) continue; // 图集里没有（旧图集 / 还没出图）就跳过
-      marks.push({ name, wx, wy, depth: (wy - CLIFF - 2 * HALF_H) / (2 * HALF_H), glow: GLOWS[k] || null, scene: cl });
+      if (!box(name)) continue; // 图集里没有（旧图集 / 还没出图）就跳过
+      const scale = isPlant(name) ? vegetationScale(wx, wy, false, random(u + 1901, v + 733)) : SCENE_SCALE;
+      marks.push({ name, wx, wy, scale, depth: wy, glow: GLOWS[k] || null, scene: cl });
     }
+  }
+  // 只纠正真正相撞的落地足迹；允许屋顶与车/巨手的屏幕投影交叠，按 wy 自然遮挡。
+  const buildings = marks.filter((it) => /^ENV_(TOWERE|CASTLE|HOUSE)/.test(it.name)).sort(order);
+  const collides = (it, building) => {
+    const b = box(it.name), bb = box(building.name);
+    const halfWidth = ((bb.r - bb.l) * building.scale + (b.r - b.l) * it.scale) * 0.27;
+    const halfDepth = (bb.b * building.scale + b.b * it.scale) * 0.65;
+    return Math.abs(it.wx - building.wx) < halfWidth && Math.abs(it.wy - building.wy) < halfDepth;
+  };
+  const shifts = [];
+  for (let dy = -480; dy <= 480; dy += 40) for (let dx = -480; dx <= 480; dx += 40) shifts.push([dx, dy]);
+  shifts.sort((a, b) => a[0] ** 2 + a[1] ** 2 - b[0] ** 2 - b[1] ** 2 || a[1] - b[1] || a[0] - b[0]);
+  const localShift = (item, obstacles, radius) => shifts.find(([dx, dy]) => {
+    if (Math.hypot(dx, dy) > radius) return false;
+    const candidate = { ...item, wx: item.wx + dx, wy: item.wy + dy };
+    const outside = Math.abs(candidate.wx) / HALF_W + Math.abs(candidate.wy - N * HALF_H) / HALF_H > N;
+    return outside && !obstacles.some((it) => collides(candidate, it));
+  });
+  // XS 两侧聚落有交汇：只挪动实际撞墙的民居几十像素，主堡不变，门口居民一起跟随。
+  const homes = marks.filter((it) => /ENV_FOLK/.test(it.name)).map((person) => ({
+    person,
+    home: [...buildings].sort((a, b) => Math.hypot(person.wx - a.wx, person.wy - a.wy) - Math.hypot(person.wx - b.wx, person.wy - b.wy))[0],
+  }));
+  const settled = buildings.filter((it) => !/ENV_HOUSE/.test(it.name));
+  for (const house of buildings.filter((it) => /ENV_HOUSE/.test(it.name))) {
+    const shift = localShift(house, settled, 240);
+    if (shift) {
+      house.wx += shift[0]; house.wy += shift[1]; house.depth = house.wy;
+      for (const { person, home } of homes) if (home === house) {
+        person.wx += shift[0]; person.wy += shift[1]; person.depth = person.wy;
+      }
+    }
+    settled.push(house);
+  }
+  const head = marks.find((it) => it.name === envName('GIANTHEAD'));
+  if (head && buildings.some((it) => collides(head, it))) {
+    // 小图两边邻里会靠近：在原林带内找最近落脚点，不按屋顶高度把遗迹向天外推。
+    const shift = localShift(head, buildings, 480);
+    if (shift) {
+      F.giant.o[0] += shift[0]; F.giant.o[1] += shift[1];
+      for (const it of marks.filter((item) => item.scene === 'giant')) {
+        it.wx += shift[0]; it.wy += shift[1]; it.depth = it.wy;
+      }
+    }
+  }
+  for (const it of marks.filter((item) => /ENV_(VAN|CAR01|CART|GIANTHAND)/.test(item.name))) {
+    const b = box(it.name);
+    for (const building of buildings) {
+      const bb = box(building.name);
+      const halfDepth = (bb.b * building.scale + b.b * it.scale) * 0.65;
+      if (collides(it, building)) {
+        it.wy = building.wy + halfDepth + 8;
+      }
+    }
+    it.depth = it.wy;
   }
   // 空地：沿边展开的椭圆 → 近似成世界轴向椭圆（rx 取沿边投影，ry 取等距压扁后的高度）
   const clearings = [];
   for (const [cl, list] of Object.entries(TOWN_CLEARINGS)) {
     const f = F[cl];
     for (const [u, v, ru, rv, tone] of list) {
-      const [cx, cy] = place(f, u, v);
-      const rx = Math.hypot(f.e[0] * ru, f.n[0] * rv);
-      const ry = Math.hypot(f.e[1] * ru, f.n[1] * rv);
-      clearings.push([cx, cy, rx, ry, tone]);
+      const [cx, cy] = place(f, u * SCENE_SCALE, v * SCENE_SCALE);
+      const rx = Math.hypot(f.e[0] * ru, f.n[0] * rv) * SCENE_SCALE;
+      const ry = Math.hypot(f.e[1] * ru, f.n[1] * rv) * SCENE_SCALE;
+      clearings.push([cx, cy, rx, ry, tone, cl]);
     }
   }
 
-  const overlap = (p, q, m) => {
-    const a = boxOf(p.name);
-    const b = boxOf(q.name);
-    return p.wx + a.l < q.wx + b.r + m && q.wx + b.l < p.wx + a.r + m && p.wy - a.t < q.wy + b.b + m && q.wy - b.t < p.wy + a.b + m;
+  const solids = marks.filter((it) => !isPlant(it.name));
+  const footprint = (it, mk) => {
+    const b = box(mk.name), width = (b.r - b.l) * mk.scale;
+    // 只去掉长在墙体/遗迹落地点内的树干，冠层仍可从两侧伸进院落。
+    return ((it.wx - mk.wx) / (width * 0.29)) ** 2 + ((it.wy - mk.wy) / (Math.max(8, b.b) * mk.scale * 0.62)) ** 2 < 1;
   };
-  const inClearing = (it) => clearings.some(([cx, cy, rx, ry]) => ((it.wx - cx) / rx) ** 2 + ((it.wy - cy) / ry) ** 2 < 1);
-  // 空地里的树：约 1/3 换成灌木 / 石块（空地不是秃的），其余清掉
-  const glade = (it) => {
-    if (!inClearing(it) || /^ENV_(BUSH|ROCK)/.test(it.name)) return it;
-    const h = tileHash(Math.round(it.wx) + 503, Math.round(it.wy) + 211);
-    return (h & 255) < 96 ? { ...it, name: envName(['BUSH01', 'BUSH02', 'ROCK01', 'BUSH01'][(h >>> 8) & 3]) } : null;
+  const obscuresCore = (it, mk) => {
+    if (it.wy <= mk.wy) return false; // 后排树会被景物遮挡，不必清走
+    const a = box(it.name), b = box(mk.name);
+    const giant = mk.name === envName('GIANTHEAD');
+    const halfWidth = (b.r - b.l) * mk.scale * (giant ? 0.22 : 0.13);
+    const top = mk.wy - b.t * mk.scale * (giant ? 0.62 : 0.68);
+    const bottom = mk.wy - b.t * mk.scale * (giant ? 0.32 : 0.28);
+    return it.wx + a.l * it.scale < mk.wx + halfWidth && it.wx + a.r * it.scale > mk.wx - halfWidth
+      && it.wy - a.t * it.scale < bottom && it.wy + a.b * it.scale > top;
   };
-  const kept = back.map(glade).filter((it) => it && !marks.some((mk) => it.depth > mk.depth - 0.5 && overlap(it, mk, 2)));
+  const inPath = (it) => clearings.some(([cx, cy, rx, ry]) => ((it.wx - cx) / (rx * 0.7)) ** 2 + ((it.wy - cy) / (ry * 0.45)) ** 2 < 1);
+  const kept = back.flatMap((it) => {
+    if (solids.some((mk) => footprint(it, mk))) return [];
+    if (!inPath(it) && !solids.some((mk) => obscuresCore(it, mk))) return [it];
+    // 窄路/识别核心前把高树降成灌木，而不是砍出与整张 sprite 一样大的洞。
+    const name = envName(random(Math.round(it.wx) + 503, Math.round(it.wy) + 211) < 0.5 ? 'BUSH01' : 'BUSH02');
+    if (!box(name)) return [];
+    const low = { ...it, name };
+    return solids.some((mk) => obscuresCore(low, mk)) ? [] : [low];
+  });
 
   return {
     back: [...kept, ...marks].sort(order),
@@ -227,11 +335,12 @@ function shadowSprite(makeCanvas) {
 
 /** 一件布景：先在落地点垫一块柔和的暗斑（压暗身后那棵的下半截 → 一簇簇分得开），再贴 sprite。 */
 function drawItem(ctx, atlas, it, s, ox, oy, b, makeCanvas) {
-  const rx = Math.max(2, (b.r - b.l) * 0.55 * s);
+  const spriteScale = s * it.scale;
+  const rx = Math.max(2, (b.r - b.l) * 0.55) * spriteScale;
   const dx = it.wx * s + ox;
   const dy = it.wy * s + oy;
-  ctx.drawImage(shadowSprite(makeCanvas), dx - rx, dy - 2 * s - rx * 0.5, rx * 2, rx);
-  atlas.draw(ctx, it.name, s, dx, dy, { mode: 'raw' });
+  ctx.drawImage(shadowSprite(makeCanvas), dx - rx, dy - 2 * spriteScale - rx * 0.5, rx * 2, rx);
+  atlas.draw(ctx, it.name, spriteScale, dx, dy, { mode: 'raw' });
 }
 
 /** 空地地面：广场铺石 / 村道土色 / 草甸，柔边椭圆。cl = [cx, cy, rx, ry, tone]。 */
@@ -295,8 +404,11 @@ export function createEnvScene({ atlas, size, makeCanvas = (w, h) => { const c =
     return plan;
   }
 
-  const visible = (it, b, s, ox, oy, W, H) => it.wx * s + ox + b.r * s > 0 && it.wx * s + ox + b.l * s < W
-    && it.wy * s + oy - b.t * s < H && it.wy * s + oy + b.b * s > 0;
+  const visible = (it, box, s, ox, oy, W, H) => {
+    const b = scaledBox(box, it.scale);
+    return it.wx * s + ox + b.r * s > 0 && it.wx * s + ox + b.l * s < W
+      && it.wy * s + oy - b.t * s < H && it.wy * s + oy + b.b * s > 0;
+  };
 
   function items(ctx, list, s, ox, oy, W, H) {
     let ops = 0;
@@ -312,26 +424,42 @@ export function createEnvScene({ atlas, size, makeCanvas = (w, h) => { const c =
   /** 整圈的世界包围盒（含 sprite 探出的部分），烘焙用。 */
   function bounds(p) {
     let [x0, y0, x1, y1] = [Infinity, Infinity, -Infinity, -Infinity];
-    const add = (name, wx, wy) => {
-      const b = atlas.box(name);
+    const add = (name, wx, wy, scale, shadow) => {
+      const b = scaledBox(atlas.box(name), scale, shadow);
       x0 = Math.min(x0, wx + b.l);
       x1 = Math.max(x1, wx + b.r);
       y0 = Math.min(y0, wy - b.t);
       y1 = Math.max(y1, wy + b.b);
     };
-    for (const it of p.back) add(it.name, it.wx, it.wy);
-    for (const it of p.front) add(it.name, it.wx, it.wy);
-    for (const cl of p.cliffs) add(cl.name, cl.at[0], cl.at[1]);
+    for (const it of p.back) add(it.name, it.wx, it.wy, it.scale, true);
+    for (const it of p.front) add(it.name, it.wx, it.wy, it.scale, true);
+    for (const cl of p.cliffs) add(cl.name, cl.at[0], cl.at[1], 1, false);
+    for (const [cx, cy, rx, ry] of p.clearings) {
+      x0 = Math.min(x0, cx - rx * 1.15);
+      x1 = Math.max(x1, cx + rx * 1.15);
+      y0 = Math.min(y0, cy - ry * 1.15);
+      y1 = Math.max(y1, cy + ry * 1.15);
+    }
+    // 两条暗带端点与描边的圆帽也不能被位图边界裁掉。
+    x0 = Math.min(x0, -size * HALF_W - 8);
+    x1 = Math.max(x1, size * HALF_W + 8);
+    y0 = Math.min(y0, -10);
+    y1 = Math.max(y1, size * 2 * HALF_H + CLIFF + 9);
     return { x0, y0, x1, y1 };
   }
 
   /** 全图档：整圈烤成后方 / 前方两张位图（每帧各一次 drawImage）。 */
-  function bake(p, s) {
-    if (baked && baked.s === s) return baked;
+  function bake(p) {
+    if (baked) return baked;
     const bd = bounds(p);
     const pad = 8;
-    const w = Math.ceil((bd.x1 - bd.x0) * s) + pad * 2;
-    const h = Math.ceil((bd.y1 - bd.y0) * s) + pad * 2;
+    const width = bd.x1 - bd.x0, height = bd.y1 - bd.y0;
+    const side = BAKE_SIDE - pad * 2;
+    const pixels = BAKE_PIXELS - 2 * BAKE_SIDE * (pad * 2 + 1); // 预留四周 padding 与 ceil 的面积
+    // 固定世界采样分辨率并双重限额：缩放 / 滚轮不会不断分配大画布。
+    const s = Math.min(BAKE_SCALE, side / width, side / height, Math.sqrt(pixels / (width * height)));
+    const w = Math.ceil(width * s) + pad * 2;
+    const h = Math.ceil(height * s) + pad * 2;
     const ox = pad - Math.round(bd.x0 * s);
     const oy = pad - Math.round(bd.y0 * s);
     const mk = (which) => {
@@ -366,8 +494,9 @@ export function createEnvScene({ atlas, size, makeCanvas = (w, h) => { const c =
       const p = ensure();
       if (!p) return 0;
       if (s < BAKE_BELOW) {
-        const b = bake(p, s);
-        ctx.drawImage(b.back, ox - b.ox, oy - b.oy, b.w, b.h); // b.ox 已含 −minX·s
+        const b = bake(p);
+        const ratio = s / b.s;
+        ctx.drawImage(b.back, ox - b.ox * ratio, oy - b.oy * ratio, b.w * ratio, b.h * ratio);
         return 1;
       }
       let ops = 1;
@@ -386,8 +515,9 @@ export function createEnvScene({ atlas, size, makeCanvas = (w, h) => { const c =
       if (!p) return 0;
       let ops = 0;
       if (s < BAKE_BELOW) {
-        const b = bake(p, s);
-        ctx.drawImage(b.front, ox - b.ox, oy - b.oy, b.w, b.h); // b.ox 已含 −minX·s
+        const b = bake(p);
+        const ratio = s / b.s;
+        ctx.drawImage(b.front, ox - b.ox * ratio, oy - b.oy * ratio, b.w * ratio, b.h * ratio);
         ops++;
       } else {
         for (const cl of p.cliffs) {
@@ -428,8 +558,9 @@ export function createEnvScene({ atlas, size, makeCanvas = (w, h) => { const c =
           const c = (a) => `rgba(${rgb.join(',')},${a})`;
           const b = atlas.box(it.name);
           const cx = it.wx * s + ox;
-          const cy = it.wy * s + oy - b.t * hk * s;
-          const r = Math.max(4, b.t * rk * s);
+          const cy = it.wy * s + oy - b.t * hk * it.scale * s;
+          const r = Math.max(4, b.t * rk * it.scale * s);
+          if (cx + r < 0 || cx - r > W || Math.max(cy + r, it.wy * s + oy + r * 0.5) < 0 || cy - r > H) continue;
           const g = ctx.createRadialGradient(cx, cy, 0, cx, cy, r);
           g.addColorStop(0, c(0.26));
           g.addColorStop(0.4, c(0.1));

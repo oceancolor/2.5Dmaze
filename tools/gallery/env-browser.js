@@ -70,8 +70,11 @@ function select(name, index = 0) {
   page = Math.floor(instance / PAGE);
   $('asset-name').textContent = selected.label;
   $('asset-id').textContent = selected.name;
-  $('asset-description').textContent = selected.description || '当前图集中的独立精灵；保持原有美术与比例，不额外描边。';
+  $('asset-description').textContent = selected.description || '茂林中的石木聚落：植物、住屋与居民相互掩映，前沿植被控制高度。缩略图按画布适配，场景使用实际倍率。';
+  const scales = selected.instances.map((p) => p.scale).filter(Number.isFinite);
+  const scaleRange = scales.length ? `${fmt(Math.min(...scales))}–${fmt(Math.max(...scales))}×` : '随场景绘制';
   const pairs = [
+    ['场景倍率', scaleRange],
     ['类型', selected.category], ['总数', `${selected.count} 件 / 处`], ['场景', sceneSummary(selected)],
     ['1× 画布', selected.frame ? `${selected.frame.w} × ${selected.frame.h} px` : '无独立图集帧'],
     ['落地点', selected.frame ? `帧内 (${selected.frame.ax}, ${selected.frame.ay})` : '见程序说明'],
@@ -88,7 +91,7 @@ function renderPositions() {
   if (!a) return;
   $('position-count').textContent = a.instances.length ? `${a.instances.length} 个锚点` : a.count ? '无固定世界坐标' : '0 个实例';
   const start = page * PAGE;
-  $('positions').innerHTML = a.instances.length ? a.instances.slice(start, start + PAGE).map((p, i) => `<tr class="${start + i === instance ? 'active' : ''}"><td>${start + i + 1}</td><td>${escape(SCENES[p.scene])}<br><small>${escape(LAYERS[p.layer])}</small>${p.rx ? `<br><small>半径 ${fmt(p.rx)} / ${fmt(p.ry)}</small>` : ''}</td><td class="mono">${fmt(p.wx)}<br>${fmt(p.wy)}</td><td class="mono">${fmt(p.gx)}<br>${fmt(p.gy)}</td><td><button class="locate" data-index="${start + i}">定位</button></td></tr>`).join('') : `<tr><td colspan="5" class="empty">${a.count ? '随视口变化，无固定世界坐标。' : '该种资产在当前地图规格没有摆放。'}</td></tr>`;
+  $('positions').innerHTML = a.instances.length ? a.instances.slice(start, start + PAGE).map((p, i) => `<tr class="${start + i === instance ? 'active' : ''}"><td>${start + i + 1}</td><td>${escape(SCENES[p.scene])}<br><small>${escape(LAYERS[p.layer])}${Number.isFinite(p.scale) ? ` · ${fmt(p.scale)}×` : ''}</small>${p.rx ? `<br><small>半径 ${fmt(p.rx)} / ${fmt(p.ry)}</small>` : ''}</td><td class="mono">${fmt(p.wx)}<br>${fmt(p.wy)}</td><td class="mono">${fmt(p.gx)}<br>${fmt(p.gy)}</td><td><button class="locate" data-index="${start + i}">定位</button></td></tr>`).join('') : `<tr><td colspan="5" class="empty">${a.count ? '随视口变化，无固定世界坐标。' : '该种资产在当前地图规格没有摆放。'}</td></tr>`;
   const pages = Math.max(1, Math.ceil(a.instances.length / PAGE));
   $('page-info').textContent = `${page + 1} / ${pages} 页`;
   $('prev-page').disabled = page === 0;
@@ -110,8 +113,9 @@ function focus(index = instance) {
   cx = p.wx; cy = p.wy;
   if (selected.box) {
     const b = selected.box;
-    cy -= (b.t - b.b) / 2;
-    zoom = Math.min(2, (canvas.clientWidth - 100) / Math.max(180, b.r - b.l + 100), (canvas.clientHeight - 70) / Math.max(160, b.t + b.b + 65));
+    const scale = p.scale ?? 1;
+    cy -= (b.t - b.b) * scale / 2;
+    zoom = Math.min(2, (canvas.clientWidth - 100) / Math.max(180, (b.r - b.l) * scale + 100), (canvas.clientHeight - 70) / Math.max(160, (b.t + b.b) * scale + 65));
   } else zoom = Math.max(zoom, .6);
   fitted = false; renderPositions(); scheduleDraw();
 }
@@ -140,7 +144,7 @@ function draw() {
   env.drawFront(ctx, zoom * D, ox * D, oy * D, canvas.width, canvas.height);
   ctx.setTransform(D, 0, 0, D, 0, 0);
   ctx.textAlign = 'center'; ctx.font = '12px "Microsoft YaHei"';
-  for (const [label, wx, wy] of [['顶角 / 遗迹', 0, -20], ['左上 / 古镇', -N * HALF_W, N * HALF_H], ['右上 / 村落', N * HALF_W, N * HALF_H], ['前沿 / 南角', 0, N * 2 * HALF_H + 32]]) {
+  for (const [label, wx, wy] of [['迷宫顶角', 0, -20], ['左上 / 石堡', -N * HALF_W, N * HALF_H], ['右上 / 工坊', N * HALF_W, N * HALF_H], ['前沿 / 南角', 0, N * 2 * HALF_H + 32]]) {
     const [x, y] = screen(wx, wy); const tw = ctx.measureText(label).width;
     ctx.fillStyle = '#f6f3ed'; ctx.fillRect(x - tw / 2 - 4, y - 12, tw + 8, 18); ctx.fillStyle = '#283c32'; ctx.fillText(label, x, y + 1);
   }
@@ -158,7 +162,8 @@ function draw() {
     const [x, y] = screen(p.wx, p.wy);
     ctx.strokeStyle = '#fff9db'; ctx.lineWidth = 2;
     if (selected.box) {
-      const b = selected.box; ctx.strokeRect(x + b.l * zoom - 3, y - b.t * zoom - 3, (b.r - b.l) * zoom + 6, (b.t + b.b) * zoom + 6);
+      const b = selected.box, s = zoom * (p.scale ?? 1);
+      ctx.strokeRect(x + b.l * s - 3, y - b.t * s - 3, (b.r - b.l) * s + 6, (b.t + b.b) * s + 6);
     } else if (p.rx) {
       ctx.beginPath(); ctx.ellipse(x, y, p.rx * zoom, p.ry * zoom, 0, 0, Math.PI * 2); ctx.stroke();
     }
@@ -178,7 +183,8 @@ function rebuild() {
   $('export-csv').disabled = false;
   const url = new URL(location.href); url.searchParams.set('size', id); history.replaceState(null, '', url);
   select(selected?.name || query.get('asset') || 'ENV_TOWERE_na_00'); fit();
-  $('status').textContent = `${MAP_SIZES[id].label}：与当前游戏共用 buildPlan，包含最终裁剪 / 回退后的布景。场外摆放仅取决于地图尺寸，不随对局种子变化。`;
+  const count = (category) => names.filter((a) => a.category === category).reduce((n, a) => n + a.count, 0);
+  $('status').textContent = `${MAP_SIZES[id].label}：植物 ${count('植物').toLocaleString()} 件 · 建筑 ${count('建筑')} 处 · 居民 ${count('人物')} 人。与游戏共用 buildPlan；林木掩映建筑与遗迹，前沿近低远高。`;
 }
 
 $('asset-list').addEventListener('click', (e) => { const row = e.target.closest('tr[data-name]'); if (row) select(row.dataset.name); });
