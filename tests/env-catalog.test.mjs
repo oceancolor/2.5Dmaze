@@ -53,6 +53,8 @@ test('场外资产目录：五种规格的类型 / 数量 / 每个坐标与运�
 test('场外资产目录：古镇 / 村落 / 遗迹归属明确，CSV 导出不漏实例', () => {
   const c = createCatalog(atlas, 16);
   const tower = c.assets.find((a) => a.key === 'TOWERE');
+  assert.equal(tower.label, '塔楼');
+  assert.equal(describe('ENV_TOWERE_na_00').label, '塔楼');
   assert.deepEqual(tower.scenes, [['east', 1]]);
   assert.deepEqual(c.assets.find((a) => a.key === 'CASTLE').scenes, [['west', 1]]);
   assert.deepEqual(c.assets.find((a) => a.key === 'GIANTHEAD').scenes, [['giant', 1]]);

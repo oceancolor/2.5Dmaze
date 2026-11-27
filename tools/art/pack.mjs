@@ -1,4 +1,4 @@
-// 图集打包：读 Blender 4× 原图 → 线性空间预乘 alpha 盒式缩小 → 架子式打包 → atlas PNG + manifest JSON。
+// 图集打包：优先读 overrides/ 覆盖源图，否则读 Blender 4× 原图 → 线性空间预乘 alpha 盒式缩小 → 架子式打包 → atlas PNG + manifest JSON。
 // 同时出 1× 与 2× 两套（2× 供高分屏）。用法：node tools/art/pack.mjs [--name pilot]
 import { readFileSync, writeFileSync, mkdirSync, existsSync } from 'node:fs';
 import { join, dirname } from 'node:path';
@@ -136,9 +136,14 @@ export function pack(name = 'pilot', { widths = { 1: 1024, 2: 2048 }, filter = (
     const need = new Set(picked.flatMap((s) => [s.name, s.under].filter(Boolean)));
     for (const s of index.sprites) {
       if (!need.has(s.name)) continue;
-      const file = join(RAW, `${s.name}.png`);
+      const override = join(ROOT, 'tools', 'art', 'overrides', `${s.name}.png`);
+      const file = existsSync(override) ? override : join(RAW, `${s.name}.png`);
       if (!existsSync(file)) throw new Error(`缺少原图 ${file}`);
-      let img = downsample(decodePNG(readFileSync(file)), ss / scale);
+      const source = decodePNG(readFileSync(file));
+      if (source.width !== s.w * ss || source.height !== s.h * ss) {
+        throw new Error(`原图尺寸不匹配 ${file}：需要 ${s.w * ss}×${s.h * ss}，实际 ${source.width}×${source.height}`);
+      }
+      let img = downsample(source, ss / scale);
       if (s.group === 'shadow') img = treatShadow(img, scale, s.merge ? { ...SHADOW_FX, fade: 2 } : SHADOW_FX);
       imgs.set(s.name, img);
     }

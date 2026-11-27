@@ -52,16 +52,45 @@ test('阴影贴片：贴边 alpha 归零、极淡底噪被去掉、强度封顶'
   assert.equal(a(20, 20), SHADOW_FX.cap);
 });
 
-test('已入库图集：清单帧都在图内，锚点在帧内，1× 与 @2x 帧集合一致', { skip: !existsSync('assets/atlas/pilot.json') }, () => {
-  const m1 = JSON.parse(readFileSync('assets/atlas/pilot.json', 'utf8'));
-  const m2 = JSON.parse(readFileSync('assets/atlas/pilot@2x.json', 'utf8'));
-  assert.deepEqual(Object.keys(m1.frames).sort(), Object.keys(m2.frames).sort());
-  for (const m of [m1, m2]) {
+for (const name of ['pilot', 'env']) {
+  test(`已入库图集 ${name}：帧 / 锚点不越界，1× 与 @2x 帧集合及比例一致`, { skip: !existsSync(`assets/atlas/${name}.json`) }, () => {
+    const m1 = JSON.parse(readFileSync(`assets/atlas/${name}.json`, 'utf8'));
+    const m2 = JSON.parse(readFileSync(`assets/atlas/${name}@2x.json`, 'utf8'));
+    assert.deepEqual(Object.keys(m1.frames).sort(), Object.keys(m2.frames).sort());
+    for (const [key, f] of Object.entries(m1.frames)) {
+      for (const field of ['w', 'h', 'ax', 'ay']) assert.equal(m2.frames[key][field], f[field] * 2, `${key}.${field}`);
+    }
+    for (const m of [m1, m2]) {
+      const png = readFileSync(`assets/atlas/${m.file}`);
+      assert.equal(m.bytes, png.length);
+      const img = decodePNG(png);
+      assert.deepEqual([img.width, img.height], m.size);
+      for (const [key, f] of Object.entries(m.frames)) {
+        assert.ok(f.x >= 0 && f.y >= 0 && f.x + f.w <= img.width && f.y + f.h <= img.height, `${key} 越界`);
+        assert.ok(f.ax >= 0 && f.ax <= f.w && f.ay >= 0 && f.ay <= f.h, `${key} 锚点越界`);
+      }
+    }
+  });
+}
+
+test('塔楼替换图：两倍率图集均使用透明源图，画布及落地点保持不变', () => {
+  const name = 'ENV_TOWERE_na_00';
+  const source = decodePNG(readFileSync(`tools/art/overrides/${name}.png`));
+  assert.deepEqual([source.width, source.height], [488, 852]);
+  const alpha = source.data.filter((_, i) => i % 4 === 3);
+  assert.ok(alpha.some((a) => a === 0));
+  assert.ok(alpha.some((a) => a === 255));
+  assert.ok(alpha.some((a) => a > 0 && a < 255));
+  for (const scale of [1, 2]) {
+    const suffix = scale === 1 ? '' : '@2x';
+    const m = JSON.parse(readFileSync(`assets/atlas/env${suffix}.json`, 'utf8'));
+    const f = m.frames[name];
+    assert.deepEqual([f.w, f.h, f.ax, f.ay], [122, 213, 61, 189].map((n) => n * scale));
     const img = decodePNG(readFileSync(`assets/atlas/${m.file}`));
-    assert.deepEqual([img.width, img.height], m.size);
-    for (const [name, f] of Object.entries(m.frames)) {
-      assert.ok(f.x >= 0 && f.y >= 0 && f.x + f.w <= img.width && f.y + f.h <= img.height, `${name} 越界`);
-      assert.ok(f.ax >= 0 && f.ax <= f.w && f.ay >= 0 && f.ay <= f.h, `${name} 锚点越界`);
+    const expected = downsample(source, 4 / scale);
+    for (let y = 0; y < f.h; y++) {
+      const start = ((f.y + y) * img.width + f.x) * 4;
+      assert.deepEqual(img.data.subarray(start, start + f.w * 4), expected.data.subarray(y * f.w * 4, (y + 1) * f.w * 4));
     }
   }
 });
