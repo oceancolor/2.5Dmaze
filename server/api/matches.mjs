@@ -8,10 +8,11 @@
 
 import { gunzipSync, gzipSync } from 'node:zlib';
 import { HttpError, compareVersions, parseClient, readJson, sendJson } from '../http.mjs';
-import { seatSource, verifyRecord } from '../verifier.mjs';
+import { RULES_VERSION, seatSource, verifyRecord } from '../verifier.mjs';
 import { authenticate, sha256 } from './accounts.mjs';
 import { buildTalkExport, talkEntryFromLog } from '../../src/app/talk-export.js';
 import { configByHash } from '../../src/config/known.js';
+import { isMapSize } from '../../src/config/map-sizes.js';
 import { timelineFromRecord } from '../../src/ai/harness.js';
 
 export const RECORD_LIMIT = 1024 * 1024;
@@ -150,6 +151,32 @@ export function listMatches(req, res, { store, now, url }) {
   const before = Number.isFinite(beforeRaw) && beforeRaw > 0 ? beforeRaw : Number.MAX_SAFE_INTEGER;
   const items = store.listMatches(user.id, { limit, before });
   sendJson(res, 200, { items, total: store.countMatches(user.id), next: items.length === limit ? items[items.length - 1].receivedAt : null });
+}
+
+const LB_SCOPES = new Set(['workbuddy', 'all']);
+
+/**
+ * 排行榜：按地图规格 + 分榜（workbuddy / all）聚合每位玩家的胜率与平均分。
+ * 鉴权可选：带合法 Bearer 令牌时标记哪一行是本人（isMe:true）；不对外暴露完整 userId。
+ */
+export function getLeaderboard(req, res, { store, now, url }) {
+  let viewerId = null;
+  if (req.headers.authorization) {
+    try {
+      viewerId = authenticate(req, store, now).id;
+    } catch {
+      viewerId = null;
+    }
+  }
+  const mapSize = url.searchParams.get('size') || 'XS';
+  if (!isMapSize(mapSize)) throw new HttpError(400, 'bad_size', '无效的地图规格 size');
+  const scope = url.searchParams.get('scope') || 'workbuddy';
+  if (!LB_SCOPES.has(scope)) throw new HttpError(400, 'bad_scope', 'scope 只能是 workbuddy 或 all');
+  const minGames = Math.min(50, Math.max(1, Math.trunc(Number(url.searchParams.get('minGames')) || 1)));
+  const limit = Math.min(100, Math.max(1, Math.trunc(Number(url.searchParams.get('limit')) || 50)));
+  const rows = store.leaderboard({ rulesVersion: RULES_VERSION, mapSize, scope, minGames, limit });
+  const items = rows.map(({ userId, ...r }) => ({ ...r, isMe: Boolean(viewerId && userId === viewerId) }));
+  sendJson(res, 200, { rulesVersion: RULES_VERSION, mapSize, scope, minGames, items });
 }
 
 function ownMatch(req, id, { store, now }) {

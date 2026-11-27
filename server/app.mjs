@@ -13,8 +13,8 @@
 //   其他                     开发模式下托管游戏静态文件；生产由反向代理直接给静态文件也行
 
 import { HttpError, clientIp, createLimiter, selfOrigin, sendError, sendJson } from './http.mjs';
-import { createGuest, getMe } from './api/accounts.mjs';
-import { getLlmLog, getMatch, getRecord, getReplay, listMatches, uploadMatch } from './api/matches.mjs';
+import { createGuest, getMe, updateMe } from './api/accounts.mjs';
+import { getLeaderboard, getLlmLog, getMatch, getRecord, getReplay, listMatches, uploadMatch } from './api/matches.mjs';
 import { createKey, deleteKey, getProviders, getUsage, listKeys, relayChat, testKey } from './api/llm.mjs';
 import { deleteMemory, getMemory, putMemory } from './api/memory.mjs';
 import { MCP_PATH, createMcpToken, createWorkbuddyHost, getMcpInfo, handleMcp, revokeMcpToken } from './workbuddy.mjs';
@@ -25,7 +25,7 @@ import { CLIENT_VERSION } from '../src/app/version.js';
 import { SCHEMA_VERSION } from './store/db.mjs';
 
 const CORS_HEADERS = {
-  'Access-Control-Allow-Methods': 'GET, POST, PUT, DELETE, OPTIONS',
+  'Access-Control-Allow-Methods': 'GET, POST, PUT, PATCH, DELETE, OPTIONS',
   'Access-Control-Allow-Headers': 'Authorization, Content-Type, X-Maze-Client',
   'Access-Control-Max-Age': '600',
 };
@@ -86,8 +86,13 @@ export function createApp({ store, root = null, now = Date.now, upstream = undef
       return createGuest(req, res, ctx);
     }
     if (p === '/api/v1/me') {
+      if (m === 'GET') return getMe(req, res, ctx);
+      if (m === 'PATCH') return updateMe(req, res, ctx);
+      throw new HttpError(405, 'method_not_allowed', '只支持 GET / PATCH');
+    }
+    if (p === '/api/v1/leaderboard') {
       if (m !== 'GET') throw new HttpError(405, 'method_not_allowed', '只支持 GET');
-      return getMe(req, res, ctx);
+      return getLeaderboard(req, res, ctx);
     }
     if (p === '/api/v1/matches') {
       if (m === 'POST') return uploadMatch(req, res, ctx);

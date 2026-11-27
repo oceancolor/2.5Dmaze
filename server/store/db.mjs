@@ -213,6 +213,24 @@ export async function openStore(path = ':memory:') {
     insertUser: db.prepare('INSERT INTO users (id, kind, nickname, token_hash, created_at, last_seen_at) VALUES (?, ?, ?, ?, ?, ?)'),
     userByToken: db.prepare('SELECT * FROM users WHERE token_hash = ?'),
     touchUser: db.prepare('UPDATE users SET last_seen_at = ? WHERE id = ?'),
+    setNickname: db.prepare('UPDATE users SET nickname = ? WHERE id = ?'),
+    leaderboard: db.prepare(`SELECT m.user_id AS userId, u.nickname AS nickname,
+        COUNT(*) AS games,
+        SUM(CASE WHEN s.place = 1 THEN 1 ELSE 0 END) AS wins,
+        SUM(CASE WHEN s.status = 'escaped' THEN 1 ELSE 0 END) AS escaped,
+        AVG(s.score) AS avgScore,
+        MAX(s.score) AS bestScore,
+        MAX(m.received_at) AS lastAt
+      FROM matches m
+      JOIN seat_stats s ON s.match_id = m.id AND s.seat = 0
+      JOIN users u ON u.id = m.user_id
+      WHERE m.verify = 'verified' AND m.rules_version = ? AND m.map_size = ?
+        AND (? = 'all' OR m.platform = 'workbuddy')
+      GROUP BY m.user_id
+      HAVING COUNT(*) >= ?
+      ORDER BY (SUM(CASE WHEN s.place = 1 THEN 1 ELSE 0 END) * 1.0 / COUNT(*)) DESC,
+               AVG(s.score) DESC, MAX(s.score) DESC, COUNT(*) DESC, MAX(m.received_at) ASC
+      LIMIT ?`),
     matchById: db.prepare('SELECT * FROM matches WHERE id = ?'),
     insertMatch: db.prepare(`INSERT INTO matches (id, user_id, host, platform, client_version, rules_version, record_version, config_hash, player_mode,
       seed, map_hash, turns, ranking_json, seats_json, verify, verify_turn, verify_note, started_at, ended_at, received_at, record_sha256, map_size, vision)
@@ -270,6 +288,29 @@ export async function openStore(path = ':memory:') {
     },
     touchUser(id, now) {
       q.touchUser.run(now, id);
+    },
+    updateNickname(id, nickname) {
+      q.setNickname.run(nickname, id);
+    },
+    /**
+     * 排行榜聚合（多局胜率 + 平均分）：只统计当前规则版本、verify='verified' 的座位 0。
+     * @param {{rulesVersion:string, mapSize:string, scope?:'workbuddy'|'all', minGames?:number, limit?:number}} o
+     */
+    leaderboard({ rulesVersion, mapSize, scope = 'workbuddy', minGames = 1, limit = 50 }) {
+      return q.leaderboard.all(rulesVersion, mapSize, scope, minGames, limit).map((r, i) => ({
+        rank: i + 1,
+        userId: r.userId,
+        nickname: r.nickname || null,
+        displayName: r.nickname || `游客 #${String(r.userId).slice(-4)}`,
+        games: r.games,
+        wins: r.wins,
+        winRate: r.games ? Math.round((r.wins / r.games) * 1000) / 10 : 0,
+        escaped: r.escaped,
+        escapeRate: r.games ? Math.round((r.escaped / r.games) * 1000) / 10 : 0,
+        avgScore: r.avgScore !== null ? Math.round(r.avgScore * 10) / 10 : 0,
+        bestScore: r.bestScore ?? 0,
+        lastAt: r.lastAt,
+      }));
     },
     /** 原始行（含 user_id / record_sha256），给幂等判定用。 */
     matchRow(id) {

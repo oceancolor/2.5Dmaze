@@ -248,6 +248,8 @@ export function createSetup(root, { probe, trial, onStart, onResume, onReplay = 
   let evalBusy = false;
   let libNote = '';
   let historyHtml = '<span class="k">读取中…</span>';
+  // 玩家昵称与排行榜状态
+  const lb = { scope: 'workbuddy', size: 'XS', minGames: 1, html: '<span class="k">读取中…</span>', nickname: '', nickLoaded: false, nickNote: '' };
   // 模式 B 的界面状态（不进 localStorage；API key 输入框的值从不进这里）
   const byok = {
     loading: false, note: '', providers: null, canRemember: false, keys: [], usage: null, adding: false, memory: null,
@@ -266,6 +268,40 @@ export function createSetup(root, { probe, trial, onStart, onResume, onReplay = 
     historyHtml = historyView(r);
     const el = root.querySelector('[data-k="history"]');
     if (el) el.innerHTML = historyHtml;
+  }
+
+  function leaderboardView(r) {
+    if (!r) return '';
+    if (r.status === 0) return `<span class="k">${r.reason === 'static' ? '当前是静态预览（没有游戏服务器）。用 <code>npm run play</code> 启动带服务器的版本即可查看排行榜。' : '连不上游戏服务器。'}</span>`;
+    if (r.status !== 200 || !r.json) return `<span class="k">读取失败：${esc(callErr(r))}</span>`;
+    const items = r.json.items || [];
+    if (!items.length) return `<span class="k">当前筛选下还没有上榜记录（规格 ${esc(lb.size)} · ${lb.scope === 'workbuddy' ? 'WorkBuddy 上场' : '全部玩法'}${lb.minGames > 1 ? ` · 至少 ${lb.minGames} 局` : ''}）。</span>`;
+    return `<table class="hist"><tr><th>名次</th><th>玩家</th><th>局数</th><th>夺冠率（第 1 名）</th><th>逃出率</th><th>平均分</th><th>最高分</th><th>最近一局</th></tr>${items.map((x) => `<tr${x.isMe ? ' class="me"' : ''}>
+      <td><b>#${x.rank}</b></td>
+      <td>${esc(x.displayName)}${x.isMe ? ' <b class="ok">（我）</b>' : ''}</td>
+      <td>${x.games}</td>
+      <td><b>${x.winRate.toFixed(1)}%</b> <span class="k">（${x.wins}/${x.games}）</span></td>
+      <td>${x.escapeRate.toFixed(1)}% <span class="k">（${x.escaped}/${x.games}）</span></td>
+      <td><b>${x.avgScore.toFixed(1)}</b></td>
+      <td>${x.bestScore}</td>
+      <td>${x.lastAt ? when(x.lastAt) : '—'}</td></tr>`).join('')}</table>`;
+  }
+
+  async function loadMeAndLeaderboard() {
+    if (!llm) return;
+    if (!lb.nickLoaded) {
+      const me = await llm.call('GET', '/api/v1/me');
+      if (me.status === 200 && me.json) {
+        lb.nickname = me.json.nickname || '';
+        lb.nickLoaded = true;
+        const inp = root.querySelector('[data-f="nickname"]');
+        if (inp && document.activeElement !== inp) inp.value = lb.nickname;
+      }
+    }
+    const q = `/api/v1/leaderboard?size=${encodeURIComponent(lb.size)}&scope=${encodeURIComponent(lb.scope)}&minGames=${lb.minGames}`;
+    const r = await llm.call('GET', q);
+    lb.html = leaderboardView(r);
+    paintK('leaderboard', lb.html);
   }
 
   // 只有选了「本地代理」才自动探测：代理没起时浏览器会把被拒的连接记成 error 级控制台日志（L13 要求冷启动 0 error）
@@ -828,6 +864,18 @@ v1 兼容：只有 decide 也行；obs.state + api.setState(≤16KB)、api.dista
         <p class="proxy">${proxyLine()}</p>
         <p class="k">在项目目录运行 <code>npm run proxy</code>（先设 <code>LLM_BASE_URL</code> <code>LLM_API_KEY</code> <code>LLM_MODEL</code>，任何 OpenAI 兼容端点均可）。密钥只在代理进程里，页面拿不到。</p>
       </section>` : ''}
+      <section><h3>排行榜 <button class="btn mini" data-a="leaderboard">刷新</button></h3>
+        <div class="row">
+          <label>我的昵称</label><input data-f="nickname" value="${esc(lb.nickname)}" placeholder="不填显示为游客 #尾号" size="16" maxlength="24">
+          <button class="btn mini" data-a="nicksave">保存昵称</button><span class="k" data-k="nicknote">${lb.nickNote}</span>
+          <span class="sp"></span>
+          <label>榜单</label><select data-f="lbscope">${opt('workbuddy', 'WorkBuddy 上场（服务器托管）', lb.scope)}${opt('all', '全部玩法（含网页 / 桌面）', lb.scope)}</select>
+          <label>地图</label><select data-f="lbsize">${MAP_SIZE_IDS.map((id) => opt(id, MAP_SIZES[id].label, lb.size)).join('')}</select>
+          <label>门槛</label><select data-f="lbmin">${[1, 3, 5].map((n) => opt(String(n), `至少 ${n} 局`, String(lb.minGames))).join('')}</select>
+        </div>
+        <p class="k">按当前规则（${esc(DEFAULT_CONFIG.rulesVersion)}）校验通过的对局统计：先比夺冠率（第 1 名占比），再比多局平均分与最高分。</p>
+        <div class="history" data-k="leaderboard">${lb.html}</div>
+      </section>
       <section><h3>我的战绩 <button class="btn mini" data-a="history">刷新</button></h3>
         <div class="history" data-k="history">${historyHtml}</div>
       </section>
@@ -1057,6 +1105,23 @@ v1 兼容：只有 decide 也行；obs.state + api.setState(≤16KB)、api.dista
       const el = root.querySelector('[data-k="history"]');
       if (el) el.innerHTML = historyHtml;
       await loadHistory();
+    } else if (b.dataset.a === 'leaderboard') {
+      lb.html = '<span class="k">读取中…</span>';
+      paintK('leaderboard', lb.html);
+      await loadMeAndLeaderboard();
+    } else if (b.dataset.a === 'nicksave' && llm) {
+      const inp = root.querySelector('[data-f="nickname"]');
+      const nickname = inp ? inp.value.trim() : lb.nickname.trim();
+      paintK('nicknote', '<span class="k">保存中…</span>');
+      const r = await llm.call('PATCH', '/api/v1/me', { nickname });
+      if (r.status === 200 && r.json) {
+        lb.nickname = r.json.nickname || '';
+        lb.nickNote = `<b class="ok">已保存</b>${lb.nickname ? `「${esc(lb.nickname)}」` : '（已恢复默认游客名）'}`;
+        paintK('nicknote', lb.nickNote);
+        await loadMeAndLeaderboard();
+      } else {
+        paintK('nicknote', `<b class="bad">${esc(callErr(r))}</b>`);
+      }
     } else if (b.dataset.a === 'start') {
       error = '';
       if (s.player.mode === 'workbuddy') {
@@ -1088,6 +1153,7 @@ v1 兼容：只有 decide 也行；obs.state + api.setState(≤16KB)、api.dista
       const pre = root.querySelector('[data-k="wbprompt"]');
       if (pre) pre.textContent = wbPrompt();
     }
+    else if (f === 'nickname') lb.nickname = e.target.value;
     else if (f === 'persona') {
       set(() => { s.player.persona = e.target.value; });
       const c = root.querySelector('[data-k="count"]');
@@ -1134,6 +1200,13 @@ v1 兼容：只有 decide 也行；obs.state + api.setState(≤16KB)、api.dista
       wb.size = t.value;
       const pre = root.querySelector('[data-k="wbprompt"]');
       if (pre) pre.textContent = wbPrompt();
+    } else if (f === 'lbscope' || f === 'lbsize' || f === 'lbmin') {
+      if (f === 'lbscope') lb.scope = t.value === 'all' ? 'all' : 'workbuddy';
+      if (f === 'lbsize' && isMapSize(t.value)) lb.size = t.value;
+      if (f === 'lbmin') lb.minGames = Math.max(1, Number(t.value) || 1);
+      lb.html = '<span class="k">读取中…</span>';
+      paintK('leaderboard', lb.html);
+      loadMeAndLeaderboard();
     } else if (f === 'trialbsel' && t.value) {
       const e = strategyLib.get(t.value);
       if (e) {
@@ -1205,6 +1278,7 @@ v1 兼容：只有 decide 也行；obs.state + api.setState(≤16KB)、api.dista
       root.hidden = false;
       autoProbe();
       loadHistory();
+      loadMeAndLeaderboard();
       if (s.player.mode === 'byok') loadByok();
       if (s.player.mode === 'workbuddy') loadWorkbuddy();
     },

@@ -5,10 +5,12 @@ import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { readFileSync } from 'node:fs';
 import { makeConfig } from '../src/config/default.config.js';
+import { matchOverrides } from '../src/config/map-sizes.js';
 import { createScheduler } from '../src/app/scheduler.js';
 import { CLIENT_VERSION } from '../src/app/version.js';
 import { openStore } from '../server/store/db.mjs';
 import { createApp } from '../server/app.mjs';
+import { saveMatch } from '../server/api/matches.mjs';
 import { verifyRecord, parseRecord, seatSource } from '../server/verifier.mjs';
 
 const ROOT = new URL('..', import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1');
@@ -287,6 +289,67 @@ test('开发模式静态文件：游戏页带 CSP；服务器源码 / 文档 / �
     assert.ok([403, 404].includes(trav.status), `路径穿越 ${trav.status}`);
     const enc = await s.call('GET', '/src/..%2f..%2fpackage.json');
     assert.ok([403, 404].includes(enc.status), `编码斜杠穿越 ${enc.status}`);
+  } finally {
+    await s.close();
+  }
+});
+
+test('昵称修改与排行榜：PATCH /api/v1/me 改名；GET /api/v1/leaderboard 支持分榜（workbuddy / all）、地图规格、最低局数与胜率+均分排序', async () => {
+  const s = await boot({ limits: { guestBurst: 20, guestPerMinute: 20 } });
+  try {
+    const xsCfg = makeConfig(matchOverrides('byok', 'XS'));
+    const xsRec1 = playRecord(101, xsCfg);
+    const xsRec2 = playRecord(102, xsCfg);
+
+    // 玩家 A（WorkBuddy 上场，2 局）与玩家 B（网页本地上传，1 局 XL）
+    const gA = (await s.call('POST', '/api/v1/guest', { body: { nickname: 'Alice' } })).json;
+    const gB = (await s.call('POST', '/api/v1/guest', { body: {} })).json;
+
+    // PATCH /api/v1/me 修改昵称与校验
+    const badNick = await s.call('PATCH', '/api/v1/me', { token: gB.token, body: { nickname: '<bad>' } });
+    assert.equal(badNick.status, 400);
+    const upB = await s.call('PATCH', '/api/v1/me', { token: gB.token, body: { nickname: 'Bob_01' } });
+    assert.equal(upB.status, 200);
+    assert.equal(upB.json.nickname, 'Bob_01');
+    assert.equal((await s.call('GET', '/api/v1/me', { token: gB.token })).json.nickname, 'Bob_01');
+
+    // A 入库 2 局 WorkBuddy 托管 XS 对局；B 上传 1 局本地 XS 对局 + 1 局篡改（mismatch 不入榜）
+    saveMatch(s.store, { id: gA.userId }, {
+      matchId: mid(801), record: xsRec1, host: 'server', platform: 'workbuddy', clientVersion: CLIENT_VERSION, now: () => 1_800_000_001_000,
+    });
+    saveMatch(s.store, { id: gA.userId }, {
+      matchId: mid(802), record: xsRec2, host: 'server', platform: 'workbuddy', clientVersion: CLIENT_VERSION, now: () => 1_800_000_002_000,
+    });
+    saveMatch(s.store, { id: gB.userId }, {
+      matchId: mid(803), record: xsRec1, host: 'local', platform: 'web', clientVersion: CLIENT_VERSION, now: () => 1_800_000_003_000,
+    });
+    saveMatch(s.store, { id: gB.userId }, {
+      matchId: mid(804), record: tamperIntent(xsRec2).text, host: 'server', platform: 'workbuddy', clientVersion: CLIENT_VERSION, now: () => 1_800_000_004_000,
+    });
+
+    // WorkBuddy 专榜：只含 A（2 局），不含 B 的本地局与篡改局
+    const wbLb = await s.call('GET', '/api/v1/leaderboard?size=XS&scope=workbuddy', { token: gA.token });
+    assert.equal(wbLb.status, 200);
+    assert.equal(wbLb.json.items.length, 1);
+    assert.equal(wbLb.json.items[0].displayName, 'Alice');
+    assert.equal(wbLb.json.items[0].games, 2);
+    assert.equal(wbLb.json.items[0].isMe, true);
+    assert.equal(wbLb.json.items[0].userId, undefined, '不对外暴露内部 userId');
+
+    // 全部玩法总榜（minGames=1）：A（2 局）和 B（1 局）都在榜上
+    const allLb = await s.call('GET', '/api/v1/leaderboard?size=XS&scope=all&minGames=1', { token: gB.token });
+    assert.equal(allLb.status, 200);
+    assert.equal(allLb.json.items.length, 2);
+    assert.equal(allLb.json.items.find((x) => x.displayName === 'Bob_01').isMe, true);
+
+    // 门槛 minGames=2：只剩 A
+    const min2 = await s.call('GET', '/api/v1/leaderboard?size=XS&scope=all&minGames=2');
+    assert.equal(min2.json.items.length, 1);
+    assert.equal(min2.json.items[0].displayName, 'Alice');
+
+    // 非法参数返回 400
+    assert.equal((await s.call('GET', '/api/v1/leaderboard?size=BAD')).status, 400);
+    assert.equal((await s.call('GET', '/api/v1/leaderboard?scope=bad')).status, 400);
   } finally {
     await s.close();
   }

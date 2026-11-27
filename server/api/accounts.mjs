@@ -10,6 +10,14 @@ const newUserId = () => `u_${randomBytes(12).toString('base64url')}`;
 
 const NICK = /^[\p{L}\p{N}_\- ]{1,24}$/u;
 
+function parseNickname(raw) {
+  if (raw === undefined || raw === null || raw === '') return null;
+  const s = String(raw).trim();
+  if (!s) return null;
+  if (!NICK.test(s)) throw new HttpError(400, 'bad_nickname', '昵称 1–24 字，只能是文字、数字、空格、下划线、短横');
+  return s;
+}
+
 /** 解析 Bearer 令牌 → 用户；缺失或无效抛 401。 */
 export function authenticate(req, store, now) {
   const h = req.headers.authorization;
@@ -24,11 +32,7 @@ export function authenticate(req, store, now) {
 
 export async function createGuest(req, res, { store, now }) {
   const body = await readJson(req, 4 * 1024);
-  let nickname = null;
-  if (body.nickname !== undefined && body.nickname !== null && body.nickname !== '') {
-    nickname = String(body.nickname).trim();
-    if (!NICK.test(nickname)) throw new HttpError(400, 'bad_nickname', '昵称 1–24 字，只能是文字、数字、空格、下划线、短横');
-  }
+  const nickname = parseNickname(body.nickname);
   const token = newToken();
   const user = store.createUser({ id: newUserId(), kind: 'guest', nickname, tokenHash: sha256(token), now: now() });
   sendJson(res, 201, { userId: user.id, kind: user.kind, nickname: user.nickname, token });
@@ -37,4 +41,12 @@ export async function createGuest(req, res, { store, now }) {
 export function getMe(req, res, { store, now }) {
   const user = authenticate(req, store, now);
   sendJson(res, 200, { userId: user.id, kind: user.kind, nickname: user.nickname, createdAt: user.createdAt, matches: store.countMatches(user.id) });
+}
+
+export async function updateMe(req, res, { store, now }) {
+  const user = authenticate(req, store, now);
+  const body = await readJson(req, 4 * 1024);
+  const nickname = parseNickname(body.nickname);
+  store.updateNickname(user.id, nickname);
+  sendJson(res, 200, { userId: user.id, kind: user.kind, nickname, createdAt: user.createdAt, matches: store.countMatches(user.id) });
 }
