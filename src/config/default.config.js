@@ -1,6 +1,8 @@
 // docs/SPEC.md §14 —— config 键表的唯一来源。改数值须同步 SPEC。
 // 覆盖方式：makeConfig({ ...局部覆盖 })；未知键直接抛错（防拼写错误静默失效）。
 
+// SPEC-0.5（2026-12-24 用户裁定）：体力是唯一实质时钟；rules.maxTurns 降级为防死循环的极大兜底（10000，对齐 AI-Arena MAX_TURN），
+//   等待动作的时间闸门改挂体力（stamina ≤ distToExit + timeMargin）；SPEC-0.4 成绩作废（数据库不删）。
 // SPEC-0.4（2026-11-11 WorkBuddy 实测第二轮，redesign §14 C15）：宝箱必给 5 分、不再给体力（pScore 1、scoreRange [5,5]）；
 //   大模型可选 wait / headHome；目标被抢与刷新必问。用户裁定 SPEC-0.3 成绩作废（数据库不删）。
 // SPEC-0.3（2026-11-10 决策协议改造，docs/maze-treasure-decision-flow-redesign.md §14）：大模型决策零缓冲 ——
@@ -9,7 +11,7 @@
 // SPEC-0.2（2026-11-06 批次 6）：视野全公开 + 大模型 harness（博弈事实表 / 会话记忆 / 目标队列 / 思考档位）。
 // 旧版 SPEC-0.1 的完整配置冻结在 legacy.js（服务器校验旧记录用），这里可以按新方案改。
 const DEFAULTS = {
-  rulesVersion: 'SPEC-0.4',
+  rulesVersion: 'SPEC-0.5',
 
   match: { playerSeat: 0, playerMode: 'manual' }, // manual | prompt | script | byok（05 模式 B：接入玩家自己的大模型）
 
@@ -38,7 +40,7 @@ const DEFAULTS = {
   rules: {
     staminaByMode: { manual: 400, prompt: 400, script: 400, byok: 400 },
     moveCost: 1, // 唯一的体力消耗（SPEC §2.2 不扣分原则）
-    maxTurns: 600,
+    maxTurns: 10000, // SPEC-0.5：仅防死循环的极大兜底（对齐 AI-Arena MAX_TURN）；体力是唯一实质时钟
   },
 
   treasure: {
@@ -91,7 +93,7 @@ const DEFAULTS = {
     endgameBudgetPerAgent: 10,
     planLatencyTurns: 0, // SPEC-0.3：零缓冲（请求当回合就等回复，回复后用于这一步行动）
     // SPEC-0.4（§14 C15）：大模型可选的等待动作 wait（原地等 1–maxTurns 回合）/ home（走到离出口 stopAt 步处再等，最多 maxTurns 回合）。
-    // 等待中不耗体力；到期或刷新时必问；每局累计等待 ≤ maxTotal 回合；剩余回合 ≤ 回家步数 + timeMargin 时引擎改为回出口。
+    // 等待中不耗体力；到期或刷新时必问；每局累计等待 ≤ maxTotal 回合；剩余体力 ≤ 回家步数 + timeMargin 时引擎改为回出口（SPEC-0.5）。
     wait: { maxTurns: 10, maxTotal: 40, stopAtMax: 3, timeMargin: 2 },
     heuristic: {
       returnMarginX10: 13,

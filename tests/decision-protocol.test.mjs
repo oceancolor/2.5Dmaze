@@ -67,7 +67,8 @@ test('规划器指纹：大模型规划器（mock 回复）对局的录像冻结
   // 之后任何改动让这些值变化 = 改动了大模型座位的行为，须在提交里说明原因。
   // 2026-11-11 SPEC-0.4 第 10.1 / 10.2 / 10.3 项：宝箱必给 5 分，各 AI 按 5 分估宝箱，目标被抢与刷新必问（规则变了，有意更新；代码不变由 invariants 的旧规则对照证明）。
   // 10.4：新增配置键 ai.wait → 记录 meta 的 configHash 变了；mock 不会等待，去掉该键后与 10.3 的值逐字节相同（3068e52d… / ec805d99… / 52f13ed5… / 22b63e49…）。
-  const want = [['XS', 5, null, '79f147275c620f68'], ['XS', 11, 'free', 'f5c8623d04901ae4'], ['M', 7, 'blend', 'f0869e41ee3fc9fc'], ['S', 3, 'strict', 'd38cbebc5d1e8640']];
+  // 2026-12-24 SPEC-0.5：rulesVersion 与 maxTurns=10000 改变 meta.configHash，录像指纹有意更新；决策行为不变。
+  const want = [['XS', 5, null, '63e69041f3892bd1'], ['XS', 11, 'free', 'c019106836da7e2d'], ['M', 7, 'blend', '2559dbf8d3d0649d'], ['S', 3, 'strict', '57295082e22cb93b']];
   // 第 6 项（录像 v3）只加了 outcome 行与 plan.dp / rev，行为不变：按 v2 的写法还原后，指纹必须与第 4 项冻结的相同
   const asV2 = (jsonl) => `${jsonl.trim().split('\n').map((l) => JSON.parse(l)).filter((L) => L.t !== 'outcome').map((L) => {
     if (L.t === 'meta') return JSON.stringify({ ...L, v: 2 });

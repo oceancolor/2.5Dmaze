@@ -5,7 +5,8 @@
 // 2026-11-11 SPEC-0.4（用户裁定，§14 C15）：宝箱改为必给 5 分。护栏拆成两层：
 //   旧规则对照（RUNS_OLD）：把宝箱配置改回「随机 1–5 分 / 体力」，必须逐字节复现 2026-11-10 的冻结值
 //     → 证明结算 / 计分 / 体力代码没有动，启发式的新宝箱估值也只在「宝箱只给分」时生效；
-//   现行规则（RUNS）：SPEC-0.4 的冻结值（10.2 起启发式按 5 分估宝箱，所以开局选目标就可能与旧值不同）。
+//   现行规则（RUNS）：SPEC-0.4 的冻结值（10.2 起启发式按 5 分估宝箱，所以开局选目标就可能与旧值不同）；
+//   SPEC-0.5 只把 maxTurns 降级为 10000 兜底、等待闸门改挂体力，内核结算 / 启发式行为不变，这些冻结值仍逐字节一致。
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -111,4 +112,16 @@ test('宝箱（SPEC-0.4）：每次开箱都是 +5 分、不给体力', () => {
     }
   }
   assert.ok(opens >= 3, `应开过几次箱（实际 ${opens}）`);
+});
+
+test('SPEC-0.5 体力唯一实质时钟：全档 maxTurns=10000 仅兜底，正常对局由到达 / 体力终结', () => {
+  for (const id of ['XS', 'S', 'M', 'L', 'XL']) {
+    const cfg = cfgOf(id);
+    assert.equal(cfg.rules.maxTurns, 10000, `${id}`);
+    for (const seed of [1, 7, 13]) {
+      const r = runMatch(seed, cfg);
+      assert.ok(r.state.endTurn < cfg.rules.maxTurns, `${id} 种子 ${seed} 不应触及兜底`);
+      assert.ok(r.state.actors.every((a) => a.failReason !== 'maxTurns'), `${id} 种子 ${seed} 无人到限失败`);
+    }
+  }
 });

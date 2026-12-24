@@ -82,7 +82,7 @@ export function createHud(root, { cfg, atlas, seats, actions }) {
   tl.innerHTML = `${fx(frame(`<div class="score-row">
       <div><div class="k">分数</div><div class="big" data-k="score">0</div></div>
       <div class="vr"></div>
-      <div><div class="k">回合</div><div class="big"><span data-k="turn">1</span><small> / ${cfg.rules.maxTurns}</small></div></div>
+      <div><div class="k">回合</div><div class="big"><span data-k="turn">1</span></div></div>
     </div>`))}<ul class="feed glass"></ul>`;
   tr.innerHTML = `<div class="plate speed" data-k="speed"></div>
     ${fx(frame(`<div class="row"><span class="k">体力</span><b class="num" data-k="stamina"></b><span class="sp"></span>

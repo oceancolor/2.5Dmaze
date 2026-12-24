@@ -119,13 +119,14 @@ test('home：走到离出口 stopAt 步处停下等（不踩进出口），等�
   assert.ok(ok >= 5, `覆盖 ${ok} 局`);
 });
 
-test('时间闸门：剩余回合 ≤ 回家步数 + 2 时结束等待、改回出口（guard cause time），并且到得了家', () => {
-  // XS 100 回合：一直要求等 10 回合，直到时间闸门
+test('体力闸门：剩余体力 ≤ 回家步数 + 2 时结束等待、改回出口（guard cause time），并且到得了家', () => {
+  // XS 种子 3：出生到出口 7 步；体力设 9（= 7 + 2），开局交 wait 立即触发体力闸门且仍够回家
+  const base = matchOverrides('byok', 'XS');
   const { p, s } = play('XS', 3, (req) => (req.payload.self.distToExit >= 0 ? '{"targetType":"wait","turns":10}' : mock(req)), {
-    cfgOver: makeConfig({ ...matchOverrides('byok', 'XS'), ai: { ...(matchOverrides('byok', 'XS').ai || {}), wait: { maxTurns: 10, maxTotal: 400, stopAtMax: 3, timeMargin: 2 } } }),
+    cfgOver: makeConfig({ ...base, rules: { ...base.rules, staminaByMode: { manual: 9, prompt: 9, script: 9, byok: 9 } } }),
   });
   const g = p.outcomes.find((e) => e.type === 'guard' && e.cause === 'time');
-  assert.ok(g, '触发了时间闸门');
+  assert.ok(g, '触发了体力闸门');
   assert.ok(g.left <= g.distToExit + 2);
   assert.equal(s.state.actors[0].status, 'escaped', '回得了家');
 });

@@ -185,7 +185,7 @@ const STATUS_ZH = { escaped: '到达', failed: '出局' };
 /** 结果 → Markdown（命令行与「整局试跑」同一份文字）。 */
 export function renderMarkdown(r) {
   const L = [];
-  L.push(`## 整局评测 · ${r.size}（${r.mapSize}×${r.mapSize}）· 视野 ${VISION_PRESETS[r.vision || DEFAULT_VISION].label} · ${r.seeds} 局 · 体力 ${r.rules.stamina} · 上限 ${r.rules.maxTurns} 回合`);
+  L.push(`## 整局评测 · ${r.size}（${r.mapSize}×${r.mapSize}）· 视野 ${VISION_PRESETS[r.vision || DEFAULT_VISION].label} · ${r.seeds} 局 · 体力 ${r.rules.stamina}`);
   L.push('');
   L.push('| 座位 | 控制 | 到达率 | 平均分（未到达计 0） | 到达者均分 | 平均名次 | 冠军率 |');
   L.push('|---|---|---|---|---|---|---|');

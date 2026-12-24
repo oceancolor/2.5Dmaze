@@ -53,7 +53,7 @@ function outcomeCore(e) {
     switch (e.outcome) {
       case 'waited': return `${w}，${e.cause === 'cap' ? '本局等待额度用完' : '到期'}`;
       case 'switched': return `${w}后改了主意`;
-      case 'guard': return `${w}，剩余回合只够回家，引擎结束等待`;
+      case 'guard': return `${w}，剩余体力只够回家，引擎结束等待`;
       case 'open': return `${w}，对局结束`;
       case null:
       case undefined: return `正在等（${w}）`;

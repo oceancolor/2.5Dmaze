@@ -842,7 +842,7 @@ v1 兼容：只有 decide 也行；obs.state + api.setState(≤16KB)、api.dista
       <section><h3>地图大小</h3>
         <div class="modes sizes">${MAP_SIZE_IDS.map((id) => {
           const z = MAP_SIZES[id];
-          return `<button class="choice${s.mapSize === id ? ' on' : ''}" data-size="${id}"><b>${z.label}</b><span>体力 ${z.stamina} · 上限 ${z.maxTurns} 回合</span></button>`;
+          return `<button class="choice${s.mapSize === id ? ' on' : ''}" data-size="${id}"><b>${z.label}</b><span>体力 ${z.stamina}</span></button>`;
         }).join('')}</div>
       </section>
       <section><h3>对手</h3>

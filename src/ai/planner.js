@@ -26,11 +26,11 @@
 //   自保闸门第一次改写某个计划时记 src 'guard'。这三种都不算「一次决策」（服务器 planStats 跳过）。
 //   跨局经验 memory 进 system 提示词（只读，由外层赛后让模型自己写 / 压缩）。
 //
-// 等待动作（SPEC-0.4，§14 C15，所有大模型座位）：wait = 原地等 turns 回合；home = 沿最短路走到离出口 stopAt 步处再等（最多 wait.maxTurns 回合）。
+// 等待动作（SPEC-0.4 / 0.5，§14 C15，所有大模型座位）：wait = 原地等 turns 回合；home = 沿最短路走到离出口 stopAt 步处再等（最多 wait.maxTurns 回合）。
 //   生效时把「在哪等」定成具体格（plan.target）；在那一格上每回合原地不动（不耗体力），waited + 1；永远不踩进自己的出口。
 //   等满到期 → 结果 woken{expired}（记 plan 行 src 'wake'），then 有下一个就接着走，否则必问；本局累计等待满 maxTotal → woken{cap}。
 //   在等的时候：刷新必问（woken{refresh}，回 keep 继续等完）；对手接近 / 受阻 / 体力终盘 / 定期都不问。
-//   时间闸门：剩余回合 ≤ 回家步数 + timeMargin → 改回出口（guard{cause:'time'}）。旧规则配置没有 cfg.ai.wait → 等待判不合格。
+//   体力闸门：剩余体力 ≤ 回家步数 + timeMargin → 改回出口（guard{cause:'time'}，SPEC-0.5 起不再看 maxTurns）。旧规则配置没有 cfg.ai.wait → 等待判不合格。
 
 import { STREAM, createStream, subSeed } from '../core/rng.js';
 import { fieldFrom } from '../core/nav/bfs.js';
@@ -697,8 +697,8 @@ export function createPlanner({ map, seat, cfg, seed, pool, persona = '', autono
       if (!pool.l3 && planAlive(obs)) {
         const t = plan.target;
         if (isWaitPlan(plan)) {
-          // 等待（SPEC-0.4）：时间闸门 —— 剩余回合 ≤ 回家步数 + 余量 → 结束等待、改回出口（只改写一次）
-          const left = obs.maxTurns - turn + 1;
+          // 等待（SPEC-0.5）：体力闸门 —— 剩余体力 ≤ 回家步数 + 余量 → 结束等待、改回出口（只改写一次）
+          const left = me.stamina;
           if (!plan.guarded && left <= me.distToExit + W.timeMargin) {
             plan.guarded = true;
             stats.guardPlans++;
@@ -709,7 +709,7 @@ export function createPlanner({ map, seat, cfg, seed, pool, persona = '', autono
               dlog.bind(plan.dp, ref);
             }
             if (contract) {
-              const line = { targetType: 'exit', target: { x: me.exit.x, y: me.exit.y }, reason: '剩余回合只够回家，引擎结束等待、改为回家' };
+              const line = { targetType: 'exit', target: { x: me.exit.x, y: me.exit.y }, reason: '剩余体力只够回家，引擎结束等待、改为回家' };
               log.push({ n: turn, seat, requestTurn: turn, why: null, source: 'guard', plan: line, dp: plan.dp });
               track(turn, null, 'guard', line, obs, 'guard');
             }

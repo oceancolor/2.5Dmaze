@@ -15,6 +15,7 @@ const BASE = DEFAULT_CONFIG; // MAP_SIZES 的显示值用当前默认配置
 
 /** 逐档表：只放需要逐档定的值，其余由 f 推导。 */
 const TABLE = Object.freeze({
+  // maxTurns 是 SPEC-0.1 旧口径（仅重建旧配置时用）；SPEC-0.5 起全档统一极大兜底，不逐档覆盖
   XS: { size: 16, stamina: 50, maxTurns: 100, rooms: [0, [2, 3]], density: [0.43, 0.03], spawnExit: [7, 18], spread: 0.6, attempts: 40 },
   S: { size: 32, stamina: 100, maxTurns: 150, rooms: [0, [2, 4]], density: [0.408, 0.016], spawnExit: [15, 34], spread: 0.45, attempts: 30 },
   M: { size: 64, stamina: 200, maxTurns: 300, rooms: [1, [3, 7]], density: [0.38, 0.009], spawnExit: [30, 58], spread: 0.35, attempts: 20 },
@@ -30,7 +31,7 @@ export const MAP_SIZES = Object.freeze(Object.fromEntries(MAP_SIZE_IDS.map((id) 
   size: TABLE[id].size,
   label: `${id} · ${TABLE[id].size}×${TABLE[id].size}`,
   stamina: TABLE[id].stamina ?? BASE.rules.staminaByMode.manual,
-  maxTurns: TABLE[id].maxTurns ?? BASE.rules.maxTurns,
+  maxTurns: BASE.rules.maxTurns, // SPEC-0.5：全档统一极大兜底，不参与正常博弈
 })])));
 
 export function isMapSize(id) {
@@ -71,7 +72,7 @@ export function sizeOverrides(id = DEFAULT_MAP_SIZE, BASE = DEFAULT_CONFIG) {
     },
     rules: {
       staminaByMode: Object.fromEntries(modes.map((k) => [k, t.stamina])),
-      maxTurns: t.maxTurns,
+      ...(BASE.rules.maxTurns < DEFAULT_CONFIG.rules.maxTurns ? { maxTurns: t.maxTurns } : {}),
     },
     treasure: {
       gemRespawnMinActorDist: scaled(BASE.treasure.gemRespawnMinActorDist, f, 3),
@@ -81,7 +82,9 @@ export function sizeOverrides(id = DEFAULT_MAP_SIZE, BASE = DEFAULT_CONFIG) {
       },
       chest: {
         staminaRange: C.staminaRange.map((v, i) => scaled(v, t.stamina / BASE.rules.staminaByMode.manual, i ? 6 : 3)),
-        respawnTurns: scaled(C.respawnTurns, t.maxTurns / BASE.rules.maxTurns, 10),
+        respawnTurns: scaled(C.respawnTurns, BASE.rules.maxTurns < DEFAULT_CONFIG.rules.maxTurns
+          ? t.maxTurns / BASE.rules.maxTurns
+          : t.stamina / BASE.rules.staminaByMode.manual, 10),
         respawnMinActorDist: scaled(C.respawnMinActorDist, f, 4),
       },
     },

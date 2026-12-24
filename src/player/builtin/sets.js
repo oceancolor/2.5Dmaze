@@ -16,7 +16,7 @@ export function init(ctx, api) {
   R = ctx.rules;
   const [ex, ey] = ctx.exits[ctx.seat];
   exitField = api.field(ex, ey);
-  api.log(`规格 ${ctx.mapSize}：体力 ${R.stamina}，${R.maxTurns} 回合，视野 ${R.visionRadius}`);
+  api.log(`规格 ${ctx.mapSize}：体力 ${R.stamina}，视野 ${R.visionRadius}`);
 }
 
 const affordable = (stamina, dTo, dBack, marginX10) => dTo >= 0 && dBack >= 0 && stamina * 10 >= dTo * 10 + dBack * marginX10;

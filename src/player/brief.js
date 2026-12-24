@@ -23,11 +23,11 @@ export function buildBrief({ mapSize, size, rules, opponents = [], requirement =
 ${req}
 
 ## 对局设置（本次评测按这个来）
-- 地图规格 ${mapSize}（${size}×${size}），体力 ${rules.stamina}，回合上限 ${rules.maxTurns}
+- 地图规格 ${mapSize}（${size}×${size}），体力 ${rules.stamina}
 - 视野：${visionRule || '所有在场对手的实时位置全公开（意图不公开，要自己推断）'}
 - 对手：${opp}
 - 计分：宝石数 × ${rules.gemScore} + 成套数 × ${rules.setBonus}（五色各一颗为一套）+ 宝箱分；宝石拿空后刷新（最多 ${rules.gemRespawnMax} 次）
-- 只有到达自己的出口才有成绩；体力归零或到回合上限还没到出口就出局、成绩作废
+- 只有到达自己的出口才有成绩；体力归零还没到出口就出局、成绩作废
 
 ## 规则要点
 - 四人同时行动，每回合各走一格（N=y−1、E=x+1、S=y+1、W=x−1）或原地不动；只有成功移动扣 1 体力，撞墙 / 被挡不扣

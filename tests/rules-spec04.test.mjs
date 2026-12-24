@@ -27,7 +27,7 @@ test('规则正文：宝箱 5 分、重复色计分、heading 是趋势、canAff
     assert.match(sys, /\{"targetType":"wait","turns":k\} = 原地不动等 k 回合（1–10）/);
     assert.match(sys, /\{"targetType":"home","stopAt":s\} = 沿最短路走到离你出口还差 s 步的地方（1–3）停下/);
     assert.match(sys, /本局累计最多等 40 回合/);
-    assert.match(sys, /剩余回合 ≤ 回家步数 \+ 2 时引擎会结束等待/);
+    assert.match(sys, /剩余体力 ≤ 回家步数 \+ 2 时引擎会结束等待/);
     assert.match(sys, /等待（wait \/ home）期间：只有刷新会叫醒你（回 keep 接着等完）；等满约定回合必问/);
   }
   assert.match(contractSys, /等待：targetType 写 "wait"（带 "turns"）或 "home"（带 "stopAt"），不用写 target/);

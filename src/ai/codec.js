@@ -178,7 +178,7 @@ function waitRules(cfg) {
     `- 等待（不拿东西时的第三种选择）：{"targetType":"wait","turns":k} = 原地不动等 k 回合（1–${W.maxTurns}）；`
       + `{"targetType":"home","stopAt":s} = 沿最短路走到离你出口还差 s 步的地方（1–${W.stopAtMax}）停下，再原地等最多 ${W.maxTurns} 回合（不会自己走进出口，进出口要另交 exit）。`
       + `原地等不耗体力，只耗回合；走路照常扣体力。本局累计最多等 ${W.maxTotal} 回合（context.waitLeft 是剩余）。`
-      + `剩余回合 ≤ 回家步数 + ${W.timeMargin} 时引擎会结束等待、改为回出口。刷新的宝物离所有人都较远（新宝石 ≥ ${cfg.treasure.gemRespawnMinActorDist} 步、宝箱 ≥ ${cfg.treasure.chest.respawnMinActorDist} 步），所以等待的价值是省体力、守在出口附近，而不是守点。`,
+      + `剩余体力 ≤ 回家步数 + ${W.timeMargin} 时引擎会结束等待、改为回出口。刷新的宝物离所有人都较远（新宝石 ≥ ${cfg.treasure.gemRespawnMinActorDist} 步、宝箱 ≥ ${cfg.treasure.chest.respawnMinActorDist} 步），所以等待的价值是省体力、守在出口附近，而不是守点。`,
   ];
 }
 
@@ -195,7 +195,7 @@ function rulesLines(payload, cfg, contract = false) {
   return [
     `你在玩 ${cfg.maze.size}×${cfg.maze.size} 网格迷宫寻宝，控制座位 ${payload.self.seat} 的小机器人。四人同时行动，每回合各走一格。`,
     '规则：',
-    `- 方向 N=y−1、E=x+1、S=y+1、W=x−1。只有成功移动扣 1 体力；体力归零出局、分数作废；第 ${payload.maxTurns} 回合仍未到出口也出局。`,
+    `- 方向 N=y−1、E=x+1、S=y+1、W=x−1。只有成功移动扣 1 体力；体力归零出局、分数作废。`,
     '- 只有到达自己的出口才算成绩。名次：到达者在前；到达者之间先比分数，分数相同比剩余体力（多者在前），再相同比到达回合（早者在前）；名次第 1 的到达者是冠军。',
     `- 计分 = 宝石数×${T.gemScore} + 成套数×${T.setBonus}（成套 = 五色各一颗）+ 宝箱分。重复颜色的宝石同样每颗 ${T.gemScore} 分，只是不帮你凑套。${chestText(T.chest)}`,
     `- 场上宝石拿空后刷新下一代（最多 ${T.gemRespawnMax} 次）。${visionText(cfg)}；宝石 / 宝箱位置全公开。`,
